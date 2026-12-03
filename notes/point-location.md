@@ -127,6 +127,35 @@ arrangements. The names are still open.
     `cos 15° = (√6 + √2)/4`. So a regular 24-gon serves as a round-looking
     shape, and 15° rotations are exact.
 
+### Arithmetic: filter numbers now, predicates later
+
+- **Number-level (now).** `Filtered A` filters every value: an interval plus
+  an exact value computed only on demand, compared on the interval first. It is
+  an ordered field again, so every algorithm and every construction (the
+  closest-point `t`, Minkowski differences, intersections) works unchanged. This
+  stays the foundation. Costs: an interval operation and a `Thunk` per
+  arithmetic operation, intervals that widen, and equality tests that always
+  fall back to exact.
+- **Predicate-level (later, where profiling calls for it).** Shewchuk's
+  `orient2d` (shewchuk1997 in the references) computes the determinant in
+  floats, compares it with an error bound derived by hand for that formula, and
+  computes exactly only when the bound cannot decide. It is faster and tighter
+  than intervals, but needs a separate analysis per predicate and float inputs,
+  so constructed points fall outside it. CGAL layers the two: static
+  per-predicate filters, then interval filters, then exact.
+- **In Lean, a predicate-level filter is another `OrientationSystem` instance.**
+  Its `orientation` is the fast path, and the one proof obligation is that it
+  equals the exact `orientation` of the exact points. The axioms then follow
+  from a general lemma: an `OrientationSystem` pulls back along any map of
+  points. Algorithms don't see which instance they get.
+- **Obstacle: `Float` is opaque in Lean,** so Shewchuk's bounds can't be
+  proved without a floating-point model, which Lean doesn't have yet (Flocq is
+  the Coq analogue). The available version uses the dyadic intervals instead:
+  evaluate the whole determinant once on intervals and fall back to exact. That
+  saves the per-operation thunks and quotient bookkeeping, but not Shewchuk's
+  tighter bounds.
+- **When:** only once the demo's timing (#35) shows predicates dominating.
+
 ### Behaviour to keep in mind
 
 The nearest point to the cursor can jump. Dragging through the middle of a thin
@@ -156,6 +185,8 @@ accepted for now. Sliding along the boundary would need a different spec.
    - This reaches parity with OCaml, except that the union is still lazy.
 4. **Sweep-line union and fast point location,** each proved equal to the lazy
    union.
+5. **Predicate-level fast paths,** if profiling calls for them: the pullback
+   lemma, then a filtered `orientation` proved equal to the exact one.
 
 ## Open questions
 
