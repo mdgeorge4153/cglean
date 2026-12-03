@@ -21,6 +21,16 @@
   floating-point orientation predicate. This is the empirical case for
   Chapter~\ref{chap:numbers}.
 
+\bibitem{shewchuk1997} Jonathan Richard Shewchuk, \emph{Adaptive Precision Floating-Point
+  Arithmetic and Fast Robust Geometric Predicates}, Discrete \& Computational
+  Geometry \textbf{18}(3):305--363, 1997.
+  \link{https://doi.org/10.1007/PL00009321}{doi:10.1007/PL00009321}.
+  The standard robust implementation of the orientation predicate
+  (\code{orient2d}) and its relatives: a floating-point approximation with a
+  proven error bound, refined in exact floating-point arithmetic only when the
+  bound cannot certify the sign. The same filter-then-exact strategy as the
+  arithmetic of Chapter~\ref{chap:numbers}, specialised to individual predicates.
+
 \bibitem{flocq} Sylvie Boldo and Guillaume Melquiond, \emph{Flocq: A Unified Library for
   Proving Floating-Point Algorithms in Coq}, ARITH 20, pp.\ 243--252, IEEE, 2011.
   \link{https://doi.org/10.1109/ARITH.2011.40}{doi:10.1109/ARITH.2011.40}.
@@ -59,6 +69,22 @@
   trade-offs weighed in Chapter~\ref{chap:arrangements}: how much of a
   specification to state abstractly, when to refine a clean definition into an
   efficient implementation, and what is lost either way.
+
+\bibitem{knuth1992} Donald E.\ Knuth, \emph{Axioms and Hulls}, Lecture Notes in Computer
+  Science 606, Springer, 1992.
+  \link{https://doi.org/10.1007/3-540-55611-7}{doi:10.1007/3-540-55611-7}.
+  The source of the counterclockwise axioms in
+  Chapter~\ref{chap:primitives}. Knuth replaces coordinates by a ternary
+  predicate satisfying five axioms, and develops convex hull algorithms against
+  the axioms alone, so that any predicate satisfying them --- whatever
+  arithmetic computes it --- inherits the algorithms' correctness.
+
+\bibitem{pichardie2001} David Pichardie and Yves Bertot, \emph{Formalizing Convex Hulls
+  Algorithms}, TPHOLs 2001, LNCS 2152, pp.\ 346--361, Springer, 2001.
+  \link{https://doi.org/10.1007/3-540-44755-5_24}{doi:10.1007/3-540-44755-5\_24}.
+  A Coq formalization of Knuth's approach~\cite{knuth1992}: convex hull
+  algorithms proved correct against an orientation predicate given only by
+  axioms. The nearest prior work to Chapter~\ref{chap:primitives}.
 
 \bibitem{chlipala2013} Adam Chlipala, \emph{Certified Programming with Dependent Types: A
   Pragmatic Introduction to the Coq Proof Assistant}, MIT Press, 2013.
