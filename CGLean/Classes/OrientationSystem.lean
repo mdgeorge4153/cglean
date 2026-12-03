@@ -1,109 +1,244 @@
 module
 
-public import Mathlib.Basic.Sign.Basic
+public import Mathlib.Algebra.Group.Defs
 
 /-!
 # Orientation systems
 
 Knuth's axiomatisation of orientation from *Axioms and Hulls*, stated for a
 three-valued orientation rather than for a relation. `orientation p q r` reports
-`.pos` for a counterclockwise turn, `.neg` for a clockwise one, and `.zero` when
+`.ccw` for a counterclockwise turn, `.cw` for a clockwise one, and `.collinear` when
 the three points are collinear, so degenerate configurations are described
 rather than assumed away.
 
-Taking the sign as primitive buys three things. Two of Knuth's five axioms
-become plain equations, true of collinear triples as well as of turns. The
-remaining two each split into a strict form, which is Knuth's, and a non-strict
-form permitting collinearity, which is what degenerate-tolerant algorithms need.
-And an orientation is data, so it can be computed; the relation `ccw` derived
-from it is a `Prop` and cannot be.
+Taking a three-valued orientation as primitive buys two things:
+ - Two of Knuth's five axioms become plain equations, true of collinear triples
+   as well as of turns.
+ - An orientation is data, so it can be computed; Knuth's relation `ccw` is a
+   `Prop` and cannot be.
 
 Knuth's third axiom, non-degeneracy, is absent. It asserts that no three points
 are collinear, and assuming it would exclude exactly the configurations this is
-meant to handle. In the language of oriented matroids these laws describe a
-rank-3 chirotope — `swap` is the alternating law and `plucker` in
-`CGLean/Geometry/Orientation.lean` is a Grassmann–Plücker relation — with
-Knuth's CC systems the uniform case, that is the case with no zeros. That
-correspondence is a lead worth checking against the literature, not something
-verified here.
+meant to handle.
 
-The strict laws are not consequences of the non-strict ones: `≠ .neg` leaves
-`.zero` open, so both are carried.
+Axioms 4 and 5 are stated non-strictly, as "not clockwise", so that they also
+say something when points are collinear. Knuth's strict forms follow from them
+(`OrientationSystem.toKnuth`), and conversely Knuth's axioms, non-degeneracy
+included, give an orientation system (`OrientationSystem.ofKnuth`).
 -/
 
 @[expose] public section
 
 namespace CGLean
 
-/-- A three-valued orientation on triples, satisfying those of Knuth's axioms
-that hold of points in the plane.
+/-! ## The three orientations -/
 
-Collinear triples are permitted throughout, and are exactly those sent to
-`.zero`. Non-degeneracy is deliberately not assumed. -/
+/-- Whether a turn is counterclockwise, clockwise, or stays on the same line. -/
+inductive OrientationType where
+  | ccw
+  | collinear
+  | cw
+  deriving DecidableEq, Repr
+
+namespace OrientationType
+
+/-- The reverse turn: `-.ccw = .cw`, `-.cw = .ccw`, and `-.collinear = .collinear`. -/
+instance : InvolutiveNeg OrientationType where
+  neg
+    | ccw => cw
+    | collinear => collinear
+    | cw => ccw
+  neg_neg o := by cases o <;> rfl
+
+@[simp] lemma neg_ccw : -ccw = cw := rfl
+@[simp] lemma neg_cw : -cw = ccw := rfl
+@[simp] lemma neg_collinear : -collinear = collinear := rfl
+@[simp] lemma neg_eq_cw {o : OrientationType} : -o = .cw ↔ o = .ccw := by cases o <;> decide
+@[simp] lemma neg_eq_ccw {o : OrientationType} : -o = .ccw ↔ o = .cw := by cases o <;> decide
+@[simp] lemma neg_eq_collinear {o : OrientationType} : -o = .collinear ↔ o = .collinear := by
+  cases o <;> decide
+
+end OrientationType
+
+/-! ## The orientation system axioms -/
+
+/-- A well-behaved notion of orientation, suitable for points in the plane. -/
 class OrientationSystem (P : Type) where
-  /-- Which way the plane turns at `p q r`, with `p` as the pivot: `.pos`
-  counterclockwise, `.neg` clockwise, `.zero` collinear. -/
-  orientation : P → P → P → SignType
-  /-- Knuth's axiom 1, as an equation: the orientation depends on the cyclic
-  order of its arguments, not on which is written first. -/
+  /--
+  `orientation p q r` is the direction that the path `p → q → r` travels around
+  the triangle `pqr`.
+
+  ```text
+                 r                                           p → → → q
+               ↙ ↑                                             ↖   ↻ ↓
+             ↙   ↑               p → q → r                       ↖   ↓
+           ↙   ↺ ↑                                                 ↖ ↓
+         p → → → q                                                   r
+
+           .ccw                  .collinear                    .cw
+  ```
+  -/
+  orientation : P → P → P → OrientationType
+  /-- Knuth's axiom 1: the orientation of the triangle `pqr` doesn't depend on
+  where you start. -/
   cyclic (p q r : P) : orientation q r p = orientation p q r
-  /-- Knuth's axiom 2, as an equation: exchanging the two points seen from the
-  pivot negates the orientation. Collinear triples are included, both sides
-  being `.zero`. -/
+  /-- Knuth's axiom 2: visiting the points in the other order flips the
+  orientation (nothing changes if they are collinear). -/
   swap (p q r : P) : orientation p r q = -orientation p q r
-  /-- Knuth's axiom 4 without strictness: a point `t` that no edge of `p q r`
-  sees to its right — it may lie *on* an edge — leaves `p q r` not turning
-  right either. -/
+  /-- Knuth's axiom 4:
+
+  ```text
+            r
+           ↙│↖
+          ↙ │ ↖
+         ↙  │  ↖
+        ↙   t   ↖
+       ↙  .' '.  ↖
+      ↙ .'     '. ↖
+     ↙.'         '.↖
+    p → → → → → → → q
+  ```
+
+  Knuth's axiom 4 states that if the three inner triangles `tpq`, `tqr`, and
+  `trp` are counterclockwise, then the outer triangle `pqr` is also. Here we
+  state it in terms of "not clockwise" instead of "counterclockwise" to handle
+  the degenerate cases. `OrientationSystem.toKnuth` gives Knuth's version.
+  -/
   interiority {p q r t : P} :
-    orientation t q r ≠ .neg → orientation p t r ≠ .neg → orientation p q t ≠ .neg →
-    orientation p q r ≠ .neg
-  /-- Knuth's axiom 4: a point `t` strictly inside `p q r` forces it to turn
-  counterclockwise. -/
-  interiority_pos {p q r t : P} :
-    orientation t q r = .pos → orientation p t r = .pos → orientation p q t = .pos →
-    orientation p q r = .pos
-  /-- Knuth's axiom 5 without strictness. Only the premise placing `q` off the
-  line `t s` stays strict; it is what the conclusion is divided through by, and
-  the result fails without it. -/
+    orientation t p q ≠ .cw → orientation t q r ≠ .cw → orientation t r p ≠ .cw →
+    orientation p q r ≠ .cw
+  /-- Knuth's axiom 5:
+
+  ```text
+            q
+      p     │     r
+       ╲  ↺ │ ↺  ╱
+        ╲   │   ╱
+         ╲  │  ╱
+          ╲ │ ╱
+    · · · · t ────── s
+  ```
+
+  Knuth's axiom 5 states that if `p`, `q`, and `r` are on the left of the line
+  `t → s`, and `p → t → q` and `q → t → r` are counterclockwise, then so is
+  `p → t → r`. Stated another way, the relation `orientation · t · = .ccw` is
+  transitive for points on the same side of `t → s`.
+
+  Here we state the axiom in terms of "not clockwise" instead of "counterclockwise"
+  to handle the degenerate cases. We allow `p` and `r` to be on the `t → s` line,
+  and we allow any of `t → p`, `t → q`, `t → r` to be collinear. Knuth's version
+  is given by `OrientationSystem.toKnuth`.
+  -/
   transitivity {p q r s t : P} :
-    orientation t s p ≠ .neg → orientation t s q = .pos → orientation t s r ≠ .neg →
-    orientation t p q ≠ .neg → orientation t q r ≠ .neg →
-    orientation t p r ≠ .neg
-  /-- Knuth's axiom 5: seen from `t`, the order is transitive on points confined
-  to one side of the line `t s` by the three premises naming `s`. -/
-  transitivity_pos {p q r s t : P} :
-    orientation t s p = .pos → orientation t s q = .pos → orientation t s r = .pos →
-    orientation t p q = .pos → orientation t q r = .pos →
-    orientation t p r = .pos
+    orientation p t s ≠ .cw → orientation q t s = .ccw → orientation r t s ≠ .cw →
+    orientation p t q ≠ .cw → orientation q t r ≠ .cw →
+    orientation p t r ≠ .cw
 
 export OrientationSystem (orientation)
 
+/-! ## Automation
+
+`grind` set up to reason about orientations. `cyclic` and `swap` make every
+ordering of a triple interchangeable, `orientation_cases` lets `grind` split on
+the value of an orientation, and the axioms fire only when all of their premise
+terms are present, which keeps the number of instances small. -/
+
+section Automation
+
 variable {P : Type} [OrientationSystem P]
 
-/-- `p`, `q`, `r` make a counterclockwise turn, with `p` as the pivot. This is
-Knuth's relation; the axioms governing it are the `CCW` lemmas below. -/
-def CCW (p q r : P) : Prop := orientation p q r = .pos
+attribute [grind =] OrientationSystem.cyclic OrientationSystem.swap
+  OrientationType.neg_ccw OrientationType.neg_cw OrientationType.neg_collinear
 
-/-- Knuth's axiom 1. -/
-theorem CCW.cyclic {p q r : P} (h : CCW p q r) : CCW q r p := by
-  unfold CCW at h ⊢
-  rw [OrientationSystem.cyclic]; exact h
+/-- Every orientation is one of the three. -/
+lemma orientation_cases (a b c : P) :
+    orientation a b c = .ccw ∨ orientation a b c = .collinear ∨ orientation a b c = .cw := by
+  cases orientation a b c <;> simp
 
-/-- Knuth's axiom 2. -/
-theorem CCW.antisymm {p q r : P} (h : CCW p q r) : ¬ CCW p r q := by
-  unfold CCW at h ⊢
-  rw [OrientationSystem.swap, h]
-  decide
+grind_pattern orientation_cases => orientation a b c
 
-/-- Knuth's axiom 4. -/
-theorem CCW.interiority {p q r t : P}
-    (h₁ : CCW t q r) (h₂ : CCW p t r) (h₃ : CCW p q t) : CCW p q r :=
-  OrientationSystem.interiority_pos h₁ h₂ h₃
+grind_pattern OrientationSystem.interiority =>
+  orientation t p q, orientation t q r, orientation t r p
 
-/-- Knuth's axiom 5. -/
-theorem CCW.transitivity {p q r s t : P}
-    (hsp : CCW t s p) (hsq : CCW t s q) (hsr : CCW t s r)
-    (hpq : CCW t p q) (hqr : CCW t q r) : CCW t p r :=
-  OrientationSystem.transitivity_pos hsp hsq hsr hpq hqr
+grind_pattern OrientationSystem.transitivity =>
+  orientation p t s, orientation q t s, orientation r t s, orientation p t q, orientation q t r
+
+end Automation
+
+/-! ## Knuth's axioms
+
+Our degeneracy-capable axioms imply Knuth's strict ones (`OrientationSystem.toKnuth`),
+and conversely Knuth's axioms, together with non-degeneracy, give an orientation
+system (`OrientationSystem.ofKnuth`).
+-/
+
+section Knuth
+
+variable {P : Type}
+
+/-- Knuth's axioms 1, 2, 4, and 5: everything except non-degeneracy. -/
+class KnuthCCW (P : Type) where
+  /-- `ccw p q r`: the path `p → q → r` turns counterclockwise. -/
+  ccw : P → P → P → Prop
+  cyclic {p q r} : ccw p q r → ccw q r p
+  antisymm {p q r} : ccw p q r → ¬ ccw p r q
+  interiority {p q r t} : ccw t p q → ccw t q r → ccw t r p → ccw p q r
+  transitivity {p q r s t} :
+    ccw p t s → ccw q t s → ccw r t s → ccw p t q → ccw q t r → ccw p t r
+
+open KnuthCCW
+
+/-- All of Knuth's axioms, including axiom 3, non-degeneracy. -/
+class NondegenKnuth (P : Type) extends KnuthCCW P where
+  nondegen {p q r} : p ≠ q → q ≠ r → p ≠ r → ccw p q r ∨ ccw p r q
+
+/-- Non-degeneracy as a case split: either two of the points coincide, or the
+triangle turns one way or the other. -/
+lemma NondegenKnuth.cases [NondegenKnuth P] (p q r : P) :
+    p = q ∨ q = r ∨ p = r ∨ ccw p q r ∨ ccw p r q := by
+  by_cases p = q <;> by_cases q = r <;> by_cases p = r <;> simp_all [NondegenKnuth.nondegen]
+
+attribute [grind →] cyclic antisymm
+grind_pattern interiority => ccw t p q, ccw t q r, ccw t r p
+grind_pattern transitivity => ccw p t s, ccw q t s, ccw r t s, ccw p t q, ccw q t r
+grind_pattern NondegenKnuth.cases => ccw p q r
+
+/-- An orientation system satisfies Knuth's axioms, apart from non-degeneracy. -/
+@[instance_reducible]
+def OrientationSystem.toKnuth [OrientationSystem P] : KnuthCCW P where
+  ccw p q r := orientation p q r = .ccw
+  cyclic := by grind
+  antisymm := by grind
+  interiority := by grind
+  transitivity := by grind
+
+/-- Knuth's axioms, including non-degeneracy, give an orientation system. -/
+@[instance_reducible]
+def OrientationSystem.ofKnuth [NondegenKnuth P] [∀ p q r : P, Decidable (ccw p q r)] :
+    OrientationSystem P where
+  orientation p q r := if ccw p q r then .ccw else if ccw p r q then .cw else .collinear
+  cyclic p q r := by grind
+  swap p q r := by grind
+  interiority {p q r t} := by grind
+  transitivity {p q r s t} := by grind
+
+end Knuth
+
+/-! ## Further consequences -/
+
+variable {P : Type} [OrientationSystem P]
+
+/-! A triangle with a repeated point is degenerate. -/
+
+@[simp] lemma orientation_self_left {p q : P} : orientation p p q = .collinear := by grind
+@[simp] lemma orientation_self_right {p q : P} : orientation p q q = .collinear := by grind
+@[simp] lemma orientation_self_outer {p q : P} : orientation p q p = .collinear := by grind
+
+/-- Transitivity also works if `p`, `q`, and `r` are on the *right* side of `t → s`. -/
+lemma OrientationSystem.transitivity_rhs {p q r s t : P}
+    (hp : orientation p t s = .cw) (hq : orientation q t s = .cw) (hr : orientation r t s = .cw)
+    (hpq : orientation p t q = .ccw) (hqr : orientation q t r = .ccw) :
+    orientation p t r = .ccw := by
+  grind
 
 end CGLean

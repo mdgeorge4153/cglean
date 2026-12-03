@@ -7,7 +7,7 @@ import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
 /-!
-# Orientation of a triple of points
+# Orientation system for points
 
 Points with coordinates in an ordered ring form an `OrientationSystem`, the
 orientation of a triple being the sign of a determinant. Since the sign is
@@ -30,11 +30,22 @@ variable {k : Type} [CommRing k]
 
 namespace CGLean
 
-/-- Twice the signed area of the triangle `p q r`, positive exactly when the
-three points are traversed counterclockwise and zero exactly when they are
-collinear. -/
+/--
+The cross product of (q - p) and (r - p), which gives the signed area of the
+parallelogram, with the sign determined by the orientation. Note that this is
+twice the area of the triangle `p q r`.
+
+It is the determinant of the matrix `(px, py, 1; qx, qy, 1; rx, ry, 1)`, which
+is why it is called `det`.
+-/
 def det (p q r : Point k) : k :=
   (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+
+/-- The orientation with sign `s`, positive being counterclockwise. -/
+def OrientationType.ofSign : SignType → OrientationType
+  | .pos => .ccw
+  | .zero => .collinear
+  | .neg => .cw
 
 /-! ## The identities -/
 
@@ -59,92 +70,48 @@ theorem det_plucker (p q r s t : Point k) :
     det t p r * det t s q = det t s p * det t q r + det t p q * det t s r := by
   simp only [det, Point.x, Point.y]; ring
 
-/-! ## The instance
+/-! ## Computing orientation from determinant -/
 
-Each field is stated here against `sign (det ..)` so that the proofs are about
-the determinant rather than about a structure projection. -/
+@[simp] theorem OrientationType.ofSign_neg (s : SignType) : ofSign (-s) = -ofSign s := by
+  cases s <;> rfl
 
-variable [LinearOrder k]
+@[simp] theorem OrientationType.ofSign_eq_ccw {s : SignType} : ofSign s = .ccw ↔ s = .pos := by
+  cases s <;> decide
 
-private theorem nonneg_iff {a : k} : 0 ≤ a ↔ sign a ≠ .neg := by
-  rw [Ne, SignType.neg_eq_neg_one, sign_eq_neg_one_iff, not_lt]
+@[simp] theorem OrientationType.ofSign_eq_cw {s : SignType} : ofSign s = .cw ↔ s = .neg := by
+  cases s <;> decide
 
-private theorem sign_eq_pos_iff {a : k} : sign a = .pos ↔ 0 < a := by
-  rw [SignType.pos_eq_one, sign_eq_one_iff]
+variable [LinearOrder k] [IsStrictOrderedRing k]
 
-theorem sign_det_cyclic (p q r : Point k) :
-    sign (det q r p) = sign (det p q r) := by rw [det_cyclic]
-
-variable [IsStrictOrderedRing k]
-
-theorem sign_det_swap (p q r : Point k) :
-    sign (det p r q) = -sign (det p q r) := by
-  rw [det_swap, Left.sign_neg]
-
-theorem sign_det_interiority {p q r t : Point k}
-    (h₁ : sign (det t q r) ≠ .neg) (h₂ : sign (det p t r) ≠ .neg)
-    (h₃ : sign (det p q t) ≠ .neg) : sign (det p q r) ≠ .neg := by
-  rw [← nonneg_iff] at h₁ h₂ h₃ ⊢
-  rw [det_sum p q r t]
-  exact add_nonneg (add_nonneg h₁ h₂) h₃
-
-theorem sign_det_interiority_pos {p q r t : Point k}
-    (h₁ : sign (det t q r) = .pos) (h₂ : sign (det p t r) = .pos)
-    (h₃ : sign (det p q t) = .pos) : sign (det p q r) = .pos := by
-  rw [sign_eq_pos_iff] at h₁ h₂ h₃ ⊢
-  rw [det_sum p q r t]
-  exact add_pos (add_pos h₁ h₂) h₃
-
-theorem sign_det_transitivity {p q r s t : Point k}
-    (hsp : sign (det t s p) ≠ .neg) (hsq : sign (det t s q) = .pos)
-    (hsr : sign (det t s r) ≠ .neg) (hpq : sign (det t p q) ≠ .neg)
-    (hqr : sign (det t q r) ≠ .neg) : sign (det t p r) ≠ .neg := by
-  rw [← nonneg_iff] at hsp hsr hpq hqr ⊢
-  rw [sign_eq_pos_iff] at hsq
-  have hprod : 0 ≤ det t p r * det t s q := by
-    rw [det_plucker p q r s t]
-    exact add_nonneg (mul_nonneg hsp hqr) (mul_nonneg hpq hsr)
-  by_contra hc
-  rw [not_le] at hc
-  nlinarith
-
-theorem sign_det_transitivity_pos {p q r s t : Point k}
-    (hsp : sign (det t s p) = .pos) (hsq : sign (det t s q) = .pos)
-    (hsr : sign (det t s r) = .pos) (hpq : sign (det t p q) = .pos)
-    (hqr : sign (det t q r) = .pos) : sign (det t p r) = .pos := by
-  rw [sign_eq_pos_iff] at hsp hsq hsr hpq hqr ⊢
-  have hprod : 0 < det t p r * det t s q := by
-    rw [det_plucker p q r s t]
-    exact add_pos (mul_pos hsp hqr) (mul_pos hpq hsr)
-  rcases mul_pos_iff.mp hprod with ⟨h, _⟩ | ⟨_, h⟩
-  · exact h
-  · exact absurd hsq (not_lt.mpr h.le)
-
+open OrientationType in
 instance : OrientationSystem (Point k) where
-  orientation p q r := sign (det p q r)
-  cyclic := sign_det_cyclic
-  swap := sign_det_swap
-  interiority := sign_det_interiority
-  interiority_pos := sign_det_interiority_pos
-  transitivity := sign_det_transitivity
-  transitivity_pos := sign_det_transitivity_pos
+  orientation p q r := ofSign (sign (det p q r))
+  cyclic p q r := by rw [det_cyclic]
+  swap p q r := by rw [det_swap, Left.sign_neg, ofSign_neg]
 
-/-- The orientation of a triple of points is the sign of its determinant. -/
-theorem orientation_eq_sign_det (p q r : Point k) :
-    orientation p q r = sign (det p q r) := rfl
+  interiority {p q r t} h₁ h₂ h₃ := by
+    simp [sign_eq_neg_one_iff] at *
+    grind [det_sum, det_cyclic]
 
-/-- A counterclockwise turn is a positive determinant. -/
-theorem ccw_iff_det_pos {p q r : Point k} : CCW p q r ↔ 0 < det p q r :=
-  sign_eq_pos_iff
+  transitivity {p q r s t} hp hq hr hpq hqr := by
+    simp [sign_eq_neg_one_iff, sign_eq_one_iff] at *
+    have : 0 ≤ det t p r * det t q s := by
+      -- det t p r * det t s q = det t s p * det t q r + det t p q * det t s r := by
+      rw [det_plucker]
+      rw [← det_cyclic] at hpq hr
+      rw [det_swap, det_cyclic] at hp hqr
+      nlinarith
+    rw [det_swap, det_cyclic] at ⊢ hq
+    nlinarith
 
 /-! ## The three values, on concrete points
 
 The degenerate cases are the reason an orientation is not a `Prop`: a collinear
 triple is reported rather than excluded, and so is a repeated point. -/
 
-example : orientation (toLex (0, 0) : Point Int) (toLex (1, 0)) (toLex (0, 1)) = .pos := by decide
-example : orientation (toLex (0, 0) : Point Int) (toLex (0, 1)) (toLex (1, 0)) = .neg := by decide
-example : orientation (toLex (0, 0) : Point Int) (toLex (1, 1)) (toLex (2, 2)) = .zero := by decide
-example : orientation (toLex (5, 5) : Point Int) (toLex (5, 5)) (toLex (1, 2)) = .zero := by decide
+example : orientation (toLex (0, 0) : Point Int) (toLex (1, 0)) (toLex (0, 1)) = .ccw := by decide
+example : orientation (toLex (0, 0) : Point Int) (toLex (0, 1)) (toLex (1, 0)) = .cw := by decide
+example : orientation (toLex (0, 0) : Point Int) (toLex (1, 1)) (toLex (2, 2)) = .collinear := by decide
+example : orientation (toLex (5, 5) : Point Int) (toLex (5, 5)) (toLex (1, 2)) = .collinear := by decide
 
 end CGLean
