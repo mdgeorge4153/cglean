@@ -60,10 +60,10 @@ instance : InvolutiveNeg OrientationType where
 
 end OrientationType
 
-/-! ## The orientation system axioms -/
+/-! ## The orientation operation and axioms -/
 
-/-- A well-behaved notion of orientation, suitable for points in the plane. -/
-class OrientationSystem (P : Type) where
+/-- A type with an orientation function. -/
+class OrientationOps (P : Type) where
   /--
   `orientation p q r` is the direction that the path `p → q → r` travels around
   the triangle `pqr`.
@@ -79,6 +79,12 @@ class OrientationSystem (P : Type) where
   ```
   -/
   orientation : P → P → P → OrientationType
+
+export OrientationOps (orientation)
+
+/-- The laws making `orientation` a well-behaved notion of orientation, suitable
+for points in the plane. -/
+class OrientationSystem (P : Type) extends OrientationOps P where
   /-- Knuth's axiom 1: the orientation of the triangle `pqr` doesn't depend on
   where you start. -/
   cyclic (p q r : P) : orientation q r p = orientation p q r
@@ -134,8 +140,6 @@ class OrientationSystem (P : Type) where
     orientation p t q ≠ .cw → orientation q t r ≠ .cw →
     orientation p t r ≠ .cw
 
-export OrientationSystem (orientation)
-
 /-! ## Automation
 
 `grind` set up to reason about orientations. `cyclic` and `swap` make every
@@ -145,7 +149,7 @@ terms are present, which keeps the number of instances small. -/
 
 section Automation
 
-variable {P : Type} [OrientationSystem P]
+variable {P : Type} [OrientationOps P]
 
 attribute [grind =] OrientationSystem.cyclic OrientationSystem.swap
   OrientationType.neg_ccw OrientationType.neg_cw OrientationType.neg_collinear
@@ -176,13 +180,22 @@ section Knuth
 
 variable {P : Type}
 
-/-- Knuth's axioms 1, 2, 4, and 5: everything except non-degeneracy. -/
-class KnuthCCW (P : Type) where
+/-- A type with a counterclockwise relation. -/
+class CCWOps (P : Type) where
   /-- `ccw p q r`: the path `p → q → r` turns counterclockwise. -/
   ccw : P → P → P → Prop
+
+open CCWOps
+
+/-- Knuth's axioms 1, 2, 4, and 5: everything except non-degeneracy. -/
+class KnuthCCW (P : Type) extends CCWOps P where
+  /-- Knuth's axiom 1. -/
   cyclic {p q r} : ccw p q r → ccw q r p
+  /-- Knuth's axiom 2. -/
   antisymm {p q r} : ccw p q r → ¬ ccw p r q
+  /-- Knuth's axiom 4. -/
   interiority {p q r t} : ccw t p q → ccw t q r → ccw t r p → ccw p q r
+  /-- Knuth's axiom 5. -/
   transitivity {p q r s t} :
     ccw p t s → ccw q t s → ccw r t s → ccw p t q → ccw q t r → ccw p t r
 
@@ -190,6 +203,7 @@ open KnuthCCW
 
 /-- All of Knuth's axioms, including axiom 3, non-degeneracy. -/
 class NondegenKnuth (P : Type) extends KnuthCCW P where
+  /-- Knuth's axiom 3: three distinct points turn one way or the other. -/
   nondegen {p q r} : p ≠ q → q ≠ r → p ≠ r → ccw p q r ∨ ccw p r q
 
 /-- Non-degeneracy as a case split: either two of the points coincide, or the
@@ -212,15 +226,26 @@ def OrientationSystem.toKnuth [OrientationSystem P] : KnuthCCW P where
   interiority := by grind
   transitivity := by grind
 
-/-- Knuth's axioms, including non-degeneracy, give an orientation system. -/
+/-- The orientation determined by Knuth's relation: `.ccw` if `ccw p q r`, `.cw`
+if `ccw p r q`, and `.collinear` otherwise. -/
 @[instance_reducible]
-def OrientationSystem.ofKnuth [NondegenKnuth P] [∀ p q r : P, Decidable (ccw p q r)] :
-    OrientationSystem P where
+def OrientationOps.ofKnuth [CCWOps P] [∀ p q r : P, Decidable (ccw p q r)] :
+    OrientationOps P where
   orientation p q r := if ccw p q r then .ccw else if ccw p r q then .cw else .collinear
-  cyclic p q r := by grind
-  swap p q r := by grind
-  interiority {p q r t} := by grind
-  transitivity {p q r s t} := by grind
+
+/-- Knuth's axioms, including non-degeneracy, make any orientation that agrees
+with `OrientationOps.ofKnuth` an orientation system. -/
+@[instance_reducible]
+def OrientationSystem.ofKnuth [NondegenKnuth P] [∀ p q r : P, Decidable (ccw p q r)]
+    [ops : OrientationOps P]
+    (h : ∀ p q r : P, orientation p q r =
+      if ccw p q r then .ccw else if ccw p r q then .cw else .collinear) :
+    OrientationSystem P where
+  toOrientationOps := ops
+  cyclic p q r := by simp only [h]; grind
+  swap p q r := by simp only [h]; grind
+  interiority := by simp only [h]; grind
+  transitivity := by simp only [h]; grind
 
 end Knuth
 
