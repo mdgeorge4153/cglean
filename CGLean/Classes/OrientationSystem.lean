@@ -105,19 +105,19 @@ class OrientationSystem (P : Type) extends OrientationOps P where
     p → → → → → → → q
   ```
 
-  Knuth's axiom 4 states that if the three inner triangles `tpq`, `tqr`, and
-  `trp` are counterclockwise, then the outer triangle `pqr` is also. Here we
+  Knuth's axiom 4 states that if the three inner triangles `tqr`, `ptr`, and
+  `pqt` are counterclockwise, then the outer triangle `pqr` is also. Here we
   state it in terms of "not clockwise" instead of "counterclockwise" to handle
   the degenerate cases. `OrientationSystem.toKnuth` gives Knuth's version.
   -/
   interiority {p q r t : P} :
-    orientation t p q ≠ .cw → orientation t q r ≠ .cw → orientation t r p ≠ .cw →
+    orientation t q r ≠ .cw → orientation p t r ≠ .cw → orientation p q t ≠ .cw →
     orientation p q r ≠ .cw
   /-- Knuth's axiom 5:
 
   ```text
             q
-      p     │     r
+      r     │     p
        ╲  ↺ │ ↺  ╱
         ╲   │   ╱
          ╲  │  ╱
@@ -126,9 +126,10 @@ class OrientationSystem (P : Type) extends OrientationOps P where
   ```
 
   Knuth's axiom 5 states that if `p`, `q`, and `r` are on the left of the line
-  `t → s`, and `p → t → q` and `q → t → r` are counterclockwise, then so is
-  `p → t → r`. Stated another way, the relation `orientation · t · = .ccw` is
-  transitive for points on the same side of `t → s`.
+  `t → s`, and the triangles `tpq` and `tqr` are counterclockwise, then so is
+  `tpr`. That is, a counterclockwise turn around `t` from `p` to `q` and one from
+  `q` to `r` combine into one from `p` to `r`: turning counterclockwise around
+  `t` is transitive on the points to the left of `t → s`.
 
   Here we state the axiom in terms of "not clockwise" instead of "counterclockwise"
   to handle the degenerate cases. We allow `p` and `r` to be on the `t → s` line,
@@ -136,9 +137,9 @@ class OrientationSystem (P : Type) extends OrientationOps P where
   is given by `OrientationSystem.toKnuth`.
   -/
   transitivity {p q r s t : P} :
-    orientation p t s ≠ .cw → orientation q t s = .ccw → orientation r t s ≠ .cw →
-    orientation p t q ≠ .cw → orientation q t r ≠ .cw →
-    orientation p t r ≠ .cw
+    orientation t s p ≠ .cw → orientation t s q = .ccw → orientation t s r ≠ .cw →
+    orientation t p q ≠ .cw → orientation t q r ≠ .cw →
+    orientation t p r ≠ .cw
 
 /-! ## Automation
 
@@ -162,10 +163,10 @@ lemma orientation_cases (a b c : P) :
 grind_pattern orientation_cases => orientation a b c
 
 grind_pattern OrientationSystem.interiority =>
-  orientation t p q, orientation t q r, orientation t r p
+  orientation t q r, orientation p t r, orientation p q t
 
 grind_pattern OrientationSystem.transitivity =>
-  orientation p t s, orientation q t s, orientation r t s, orientation p t q, orientation q t r
+  orientation t s p, orientation t s q, orientation t s r, orientation t p q, orientation t q r
 
 end Automation
 
@@ -194,10 +195,10 @@ class KnuthCCW (P : Type) extends CCWOps P where
   /-- Knuth's axiom 2. -/
   antisymm {p q r} : ccw p q r → ¬ ccw p r q
   /-- Knuth's axiom 4. -/
-  interiority {p q r t} : ccw t p q → ccw t q r → ccw t r p → ccw p q r
+  interiority {p q r t} : ccw t q r → ccw p t r → ccw p q t → ccw p q r
   /-- Knuth's axiom 5. -/
   transitivity {p q r s t} :
-    ccw p t s → ccw q t s → ccw r t s → ccw p t q → ccw q t r → ccw p t r
+    ccw t s p → ccw t s q → ccw t s r → ccw t p q → ccw t q r → ccw t p r
 
 open KnuthCCW
 
@@ -213,8 +214,8 @@ lemma NondegenKnuth.cases [NondegenKnuth P] (p q r : P) :
   by_cases p = q <;> by_cases q = r <;> by_cases p = r <;> simp_all [NondegenKnuth.nondegen]
 
 attribute [grind →] cyclic antisymm
-grind_pattern interiority => ccw t p q, ccw t q r, ccw t r p
-grind_pattern transitivity => ccw p t s, ccw q t s, ccw r t s, ccw p t q, ccw q t r
+grind_pattern interiority => ccw t q r, ccw p t r, ccw p q t
+grind_pattern transitivity => ccw t s p, ccw t s q, ccw t s r, ccw t p q, ccw t q r
 grind_pattern NondegenKnuth.cases => ccw p q r
 
 /-- An orientation system satisfies Knuth's axioms, apart from non-degeneracy. -/
@@ -259,11 +260,21 @@ variable {P : Type} [OrientationSystem P]
 @[simp] lemma orientation_self_right {p q : P} : orientation p q q = .collinear := by grind
 @[simp] lemma orientation_self_outer {p q : P} : orientation p q p = .collinear := by grind
 
+/-- Interiority with one premise strict: if `t` sees no edge of `pqr` clockwise and
+at least one counterclockwise, then `pqr` is counterclockwise. -/
+lemma OrientationSystem.interiority_ccw {p q r t : P}
+    (h₁ : orientation t q r ≠ .cw) (h₂ : orientation p t r ≠ .cw) (h₃ : orientation p q t ≠ .cw)
+    (h : orientation t q r = .ccw ∨ orientation p t r = .ccw ∨ orientation p q t = .ccw) :
+    orientation p q r = .ccw := by
+  grind
+
 /-- Transitivity also works if `p`, `q`, and `r` are on the *right* side of `t → s`. -/
 lemma OrientationSystem.transitivity_rhs {p q r s t : P}
-    (hp : orientation p t s = .cw) (hq : orientation q t s = .cw) (hr : orientation r t s = .cw)
-    (hpq : orientation p t q = .ccw) (hqr : orientation q t r = .ccw) :
-    orientation p t r = .ccw := by
+    (hp : orientation t s p ≠ .ccw) (hq : orientation t s q = .cw) (hr : orientation t s r ≠ .ccw)
+    (hpq : orientation t p q ≠ .cw) (hqr : orientation t q r ≠ .cw) :
+    orientation t p r ≠ .cw := by
+  -- one hint: without it `grind` exhausts its instance budget
+  have := @OrientationSystem.interiority _ _ p r q s
   grind
 
 end CGLean

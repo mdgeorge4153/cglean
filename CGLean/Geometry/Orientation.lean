@@ -57,7 +57,9 @@ The degenerate cases are the reason an orientation is not a `Prop`: a collinear
 triple is reported rather than excluded, and so is a repeated point. -/
 
 example : orientation (toLex (0, 0) : Point Int) (toLex (1, 0)) (toLex (0, 1)) = .ccw := by decide
-example : orientation (toLex (0, 0) : Point Int) (toLex (0, 1)) (toLex (1, 0)) = .cw := by decide
+/-- A sanity check on the convention: `(0,0) → (0,1) → (1,0)` turns clockwise. -/
+theorem orientation_example_cw :
+    orientation (toLex (0, 0) : Point Int) (toLex (0, 1)) (toLex (1, 0)) = .cw := by decide
 example : orientation (toLex (0, 0) : Point Int) (toLex (1, 1)) (toLex (2, 2)) = .collinear := by
   decide
 example : orientation (toLex (5, 5) : Point Int) (toLex (5, 5)) (toLex (1, 2)) = .collinear := by
@@ -121,16 +123,13 @@ instance : OrientationSystem (Point k) where
     rw [orientation_eq_sign_det, orientation_eq_sign_det, det_swap, Left.sign_neg, ofSign_neg]
   interiority {p q r t} h₁ h₂ h₃ := by
     simp only [orientation_ne_cw_iff] at *
-    grind [det_sum, det_cyclic]
+    rw [det_sum p q r t]
+    positivity
   transitivity {p q r s t} hp hq hr hpq hqr := by
     simp only [orientation_ne_cw_iff, orientation_eq_ccw_iff] at *
-    have : 0 ≤ det t p r * det t q s := by
-      -- `det_plucker`: det t p r * det t s q = det t s p * det t q r + det t p q * det t s r
+    have : 0 ≤ det t p r * det t s q := by
       rw [det_plucker]
-      rw [← det_cyclic] at hpq hr
-      rw [det_swap, det_cyclic] at hp hqr
-      nlinarith
-    rw [det_swap, det_cyclic] at ⊢ hq
-    nlinarith
+      positivity
+    exact nonneg_of_mul_nonneg_left this hq
 
 end CGLean

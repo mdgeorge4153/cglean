@@ -1,4 +1,4 @@
-\chapter{2D Planar Geometry Primitives}
+\chapter{Planar Geometry Primitives}
 \label{chap:primitives}
 
 \section{Orientation}
@@ -9,7 +9,6 @@ as Knuth showed~\cite{knuth1992} (and Pichardie and Bertot
 formalized~\cite{pichardie2001}), many geometric algorithms can be stated
 just using the ``counterclockwise'' primitive, and proved correct using only
 basic combinatorial axioms about counterclockwiseness.
-\TODO[is that claim too strong?]
 
 In this section we give our own definition of an orientation system that
 extends Knuth's counterclockwiseness definitions to handle degenerate cases
@@ -17,89 +16,177 @@ that can arise in applications. We argue that our definition is correct, and
 also show that the usual definition of counterclockwiseness satisfies our
 definition.
 
-Knuth gave the following definition of a valid counterclockwiseness relation:
+We begin with Knuth's definition, which consists of a relation $CCW$ on triples
+of points that satisfies five axioms. Intuitively, $CCW(p,q,r)$ should be
+interpreted as ``the triangle traversed from $p$ to $q$ to $r$ and back to $p$
+is counterclockwise.''
+
+The first axiom (cyclicity), says that traversing a triangle starting from a
+different point doesn't change the orientation. The second axiom (antisymmetry)
+says that traversing the points in the opposite order flips the orientation.
+
+The third (nondegeneracy) is a simplifying assumption: it encodes the
+assumption that no three points lie on the same line (we say that the points
+are in ``general position''). In practical applications, points can lie on the
+same line, so we'll handle this differently in our development.
+
+The last two axioms (interiority and transitivity) are best understood with
+diagrams. Interiority explains what happens when the point $t$ is inside the
+triangle $p → q → r$:
+\begin{center}
+  \begin{tikzpicture}[scale=1.2, >=stealth]
+    \coordinate (p) at (0,0);
+    \coordinate (q) at (3,0);
+    \coordinate (r) at (1.4,2.5);
+    \coordinate (t) at (1.5,0.9);
+    \draw[thick] (p) -- (q) -- (r) -- cycle;
+    \draw[->, thick] (p) -- (1.65,0);
+    \draw[->, thick] (q) -- (2.12,1.375);
+    \draw[->, thick] (r) -- (0.63,1.125);
+    \draw[dashed] (t) -- (p);
+    \draw[dashed] (t) -- (q);
+    \draw[dashed] (t) -- (r);
+    \fill (p) circle (1.5pt) node[below left] {$p$};
+    \fill (q) circle (1.5pt) node[below right] {$q$};
+    \fill (r) circle (1.5pt) node[above] {$r$};
+    \fill (t) circle (1.5pt) node[below=2pt, xshift=6pt] {$t$};
+    % at the centroids of the inner triangles
+    \node at (1.5,0.3) {$\circlearrowleft$};
+    \node at (1.967,1.133) {$\circlearrowleft$};
+    \node at (0.967,1.133) {$\circlearrowleft$};
+  \end{tikzpicture}
+\end{center}
+The interiority axiom says that if the three inner triangles are all
+counterclockwise, then the outer triangle must be as well.
+
+Finally, transitivity concerns the following diagram:
+\begin{center}
+  \begin{tikzpicture}[scale=1.2, >=stealth]
+    \coordinate (t) at (0,0);
+    \coordinate (s) at (2.5,0);
+    \coordinate (p) at (40:2.2);
+    \coordinate (q) at (85:2.2);
+    \coordinate (r) at (135:2.2);
+    \draw[dotted] (-2.5,0) -- (t);
+    \draw[->, thick] (t) -- (s);
+    \draw (t) -- (p);
+    \draw (t) -- (q);
+    \draw (t) -- (r);
+    \draw[->] (45:1.0) arc[start angle=45, end angle=80, radius=1.0];
+    \draw[->] (90:1.0) arc[start angle=90, end angle=130, radius=1.0];
+    \draw[->, dashed] (45:1.5) arc[start angle=45, end angle=130, radius=1.5];
+    \fill (t) circle (1.5pt) node[below] {$t$};
+    \fill (s) circle (1.5pt) node[below] {$s$};
+    \fill (p) circle (1.5pt) node[above right] {$p$};
+    \fill (q) circle (1.5pt) node[above] {$q$};
+    \fill (r) circle (1.5pt) node[above left] {$r$};
+  \end{tikzpicture}
+\end{center}
+The assumptions of the axiom are that $p$, $q$, and $r$ are to the left of the
+line $t → s$. Given that setup, if we have a counterclockwise turn around $t$
+from $p$ to $q$, and a counterclockwise turn around $t$ from $q$ to $r$, then
+they combine into a counterclockwise turn around $t$ from $p$ to $r$. That is,
+``turning counterclockwise around $t$'' is a transitive relation on the points
+to the left of $t → s$, which is where the axiom gets its name. The restriction
+to one side of the line is necessary: around a full circle, three points can
+each be a counterclockwise turn from the one before.
+
+Formally, we summarize Knuth's axioms into the following definition:
 \begin{definition}
   \label{def:knuthOrientation}
-  \lean{CGLean.KnuthCCW}
+  \lean{CGLean.KnuthCCW, CGLean.NondegenKnuth}
   \leanok
-  A valid counterclockwise relation on a set $P$ of points is given by a relation $ccw$
+  A valid counterclockwise relation on a set $P$ of points is given by a relation $CCW$
   on paths $p → q → r$ in $P \times P \times P$ satisfying
-  \begin{enumerate}
-    \item If $p → q → r$ is counterclockwise, then so is $q → r → p$.
-    \item If $p → q → r$ is counterclockwise, then $p → r → q$ isn't.
-    \item For any $p, q, r$, either $p → q → r$ is counterclockwise, or $p → r → q$ is.
-    \item If $t → p → q$, $t → q → r$, and $t → r → p$ are counterclockwise, then so is $p → q → r$.
-    \item Consider three points $p$, $q$, and $r$ that are all to the right of
-      $t → s$ (i.e. $s → t → p$, $s → t → q$, and $s → t → q$ are all
-      counterclockwise). The if $p → t → q$ and $q → t → r$ are
-      counterclockwise, then so is $p → t → r$.
-      \TODO[this is backwards from the lean]
-  \end{enumerate}
+  \begin{description}
+    \item[Cyclicity:] If $p → q → r$ is counterclockwise, then so is $q → r → p$.
+    \item[Antisymmetry:] If $p → q → r$ is counterclockwise, then $p → r → q$ isn't.
+    \item[Nondegeneracy:] For any distinct $p, q, r$, either $p → q → r$ is counterclockwise, or $p → r → q$ is.
+    \item[Interiority:] If $t → q → r$, $p → t → r$, and $p → q → t$ are counterclockwise, then so is $p → q → r$.
+    \item[Transitivity:] Consider three points $p$, $q$, and $r$ that are all to the left of
+      $t → s$ (i.e. $t → s → p$, $t → s → q$, and $t → s → r$ are all
+      counterclockwise). Then if $t → p → q$ and $t → q → r$ are
+      counterclockwise, then so is $t → p → r$.
+  \end{description}
 \end{definition}
-
-Intuitively, the first axiom means traversing a triangle starting from a
-different point doesn't change the orientation, and the second axiom means that
-traversing the points in the opposite order flips the orientation.
-
-The third axiom is a simplifying assumption: it encodes the assumption that no
-three points lie on the same line (we say that the points are in ``general
-position''). In practical applications, points can lie on the same line, so
-we'll handle this differently in our development.
-
-The fourth and fifth axioms are best understood with a diagram. The fourth
-axiom (interiority) explains what happens when the point $t$ is inside the
-triangle $p → q → r$:
-\TODO[interiority picture]
-The interiority axiom says that if the three inner
-triangles are all counterclockwise, then the outer triangle must be as well.
-
-The fifth axiom (transitivity) concerns the following diagram:
-\TODO[transitivity picture]
-The assumptions of the axiom are that $p$, $q$, and $r$ are to the right of the
-line $t → s$. Given that setup, if we have a counterclockwise turn from $p$ to
-$r$, and a counterclockwise turn from $r$ to $q$, then they are combined into a
-counterclockwise turn from $p$ to $q$.
 
 As mentioned above, we can't simply assume that we're in ``general position'',
 i.e. that no three points are on a line. Therefore, we've defined an analogous
-set of axioms that explicit describe what happens in the general case. Instead
+set of axioms that explicitly describe what happens in the general case. Instead
 of asking the yes/no question ``is this turn counterclockwise'', we ask the
 question ``is this turn clockwise, collinear, or counterclockwise''. This is
 completely analogous to using a three-valued sign function instead of a
 ``greater than'' relation, or distinguishing ``inside'', ``outside'', and
 ``boundary'' instead of just modeling the interior of a region.
 
-Formally, we have the following definition:
+Formally, we use the following definition:
 \begin{definition}
   \label{def:orientationSystem}
   \lean{CGLean.OrientationSystem}
   \leanok
   An orientation system on a set $P$ is a function
-  $\orient : P^3 → \{cw, coll, ccw\}$ such that, for all $p, q, r, s, t ∈ P$:
-  \begin{enumerate}
-    \item $\orient(q, r, p) = \orient(p, q, r)$
-    \item $\orient(p, r, q) = -\orient(p, q, r)$
-    \item if none of $\orient(t, q, r)$, $\orient(p, t, r)$, or $\orient(p, q, t)$ are
-      clockwise, then neither is is $\orient(p, q, r)$
-    \item if $\orient(t, s, p)$ is not clockwise, $\orient(t, s, q)$ is
-      counterclockwise, $\orient(t, s, r)$ is not clockwise, then if neither
-      $\orient(p, t, q)$ nor $\orient(q, t, r)$ are clockwise, then neither is
-      $\orient(p, t, r)$.
-  \end{enumerate}
+  $\orient : P^3 → \{\cw, \coll, \ccw\}$ such that, for all $p, q, r, s, t ∈ P$:
+  \begin{description}
+    \item[Cyclicity:] $\orient(q, r, p) = \orient(p, q, r)$
+    \item[Swap:] $\orient(p, r, q) = -\orient(p, q, r)$
+    \item[Interiority:] if none of $\orient(t, q, r)$, $\orient(p, t, r)$, or $\orient(p, q, t)$ are
+      clockwise, then neither is $\orient(p, q, r)$
+    \item[Transitivity:] assume that $\orient(t, s, p)$ is not clockwise, $\orient(t, s, q)$ is
+      counterclockwise, and $\orient(t, s, r)$ is not clockwise. In this case, if
+      neither $\orient(t, p, q)$ nor $\orient(t, q, r)$ are clockwise, then
+      neither is $\orient(t, p, r)$.
+  \end{description}
 
-  Here $-cw$ is defined to be $ccw$, $-ccw$ is defined to be $cw$, and $-coll$
-  is defined to be $coll$.
+  Here $-\cw$ is defined to be $\ccw$, $-\ccw$ is defined to be $\cw$, and $-\coll$
+  is defined to be $\coll$.
 \end{definition}
 
-These axioms are closely related to Knuth's: our first two axioms correspond to
-Knuth's first two. We have no degeneracy axiom by choice. Our last two axioms
-correspond to Knuth's last two axioms.
+These axioms are closely related to Knuth's. The difference is that our axioms
+say what should happen in the collinear case.
 
-The difference is that our axioms say what should happen in the collinear case.
-In the last two axioms, in most cases, we have replaced ``counterclockwise''
-with ``not clockwise''.
+Our cyclicity and swap axioms correspond to Knuth's cyclicity and antisymmetry,
+but we add the requirement that collinear points stay collinear
+when traversed in different orders.
 
-\TODO[example showing why we can't use ``$\orient(t, s, q)$ is not clockwise'' in axiom 4]
+We drop Knuth's nondegeneracy axiom, since we explicitly want to allow non-generic
+configurations.
+
+Our interiority axiom generalizes Knuth's, but we allow collinear points in
+the premises by replacing ``counterclockwise'' with ``not clockwise''. This
+handles the case where $t$ is on one of the edges of the triangle, and also
+when all 4 points are collinear. In the collinear case $\orient(p,q,r) = \coll$
+so we have to allow this in the conclusion. If at least one of the premises is
+counterclockwise, though, then so is the conclusion
+(Lemma~\ref{lem:interiorityCcw}).
+
+Our transitivity axiom similarly replaces ``counterclockwise'' with ``not
+clockwise'' in most of the assumptions, except that we require $q$ to actually
+be off of the line $t → s$. We need the additional requirement because if both
+$p$ and $q$ are on the line $t → s$, for example, the triangle $t → p → r$
+could be clockwise:
+\begin{center}
+  \begin{tikzpicture}[scale=1.2, >=stealth]
+    \coordinate (p) at (-1.5,0);
+    \coordinate (t) at (0,0);
+    \coordinate (q) at (1.2,0);
+    \coordinate (s) at (2.5,0);
+    \coordinate (r) at (70:1.8);
+    \draw (p) -- (t);
+    \draw[->, thick] (t) -- (s);
+    \draw (t) -- (r);
+    \draw[->] (0:0.7) arc[start angle=0, end angle=65, radius=0.7];
+    \draw[->, dashed] (180:1.0) arc[start angle=180, end angle=75, radius=1.0];
+    \fill (p) circle (1.5pt) node[below] {$p$};
+    \fill (t) circle (1.5pt) node[below] {$t$};
+    \fill (q) circle (1.5pt) node[below] {$q$};
+    \fill (s) circle (1.5pt) node[below] {$s$};
+    \fill (r) circle (1.5pt) node[above] {$r$};
+  \end{tikzpicture}
+\end{center}
+Here every premise holds with $\orient(t, s, q) = \coll$ in place of $\ccw$: $p$
+and $q$ are on the line, $r$ is to its left, and $t → q → r$ is
+counterclockwise. But $t → p → r$ is clockwise.
+
 
 In addition to handling degeneracy, our definition has the advantage that
 $\orient$ must be a (computable) function, which lets us use it in algorithms
@@ -116,8 +203,8 @@ to five points, keeping track of all the variables can be quite tedious.
 Luckily, Lean's \code{grind} tactic does a great job here. It proves things by
 building out a set of terms using a database of lemmas and keeping track of
 which of them are equal. With appropriate hints, it can automate the process of
-reorganizing the variables with \code{cylic} and \code{swap}, and find the
-appropriate places to apply the other two axioms. Most of the lean proofs in
+reorganizing the variables with \code{cyclic} and \code{swap}, and find the
+appropriate places to apply the other two axioms. Most of the Lean proofs in
 this section are just the single line \code{by grind}.
 
 \subsection{OrientationSystem definition correctness}
@@ -128,32 +215,52 @@ What does it mean for our definition of an orientation system to be
 The simplest is that we can test our definitions against examples where we
 think we know the answer, and see if we are able to prove things that we think
 ought to be true about any reasonable definition of orientation. For example,
-you might expect that if you have four collinear points, then any combination
-of them would be collinear:
+you might expect that if two points are the same, then they are collinear with
+any third point:
 
 \begin{lemma}
-  \TODO[lean]
-  For any valid orientation system, if $\orient(p,q,r) = coll$ and
-  $\orient(p,r,s) = coll$, then for any $x_1, x_2, x_3 ∈ \{p, q, r, s\}$,
-  $\orient(x_1, x_2, x_3) = coll$.
+  \label{lem:orientSelf}
+  \lean{CGLean.orientation_self_left, CGLean.orientation_self_right,
+    CGLean.orientation_self_outer}
+  \uses{def:orientationSystem}
+  For any valid orientation system, $\orient(p,p,q) = \coll$. Likewise for
+  $\orient(p,q,p)$ and $\orient(q,p,p)$.
+\end{lemma}
+\begin{proof}
+  Grind the definitions, using the interiority axiom with $s$ as the center point.
+\end{proof}
+
+Another example would be that the transitivity axiom should apply to three
+points on the right side of a line as well as to the left side:
+
+\begin{lemma}
+  \label{lem:transitivityRhs}
+  \lean{CGLean.OrientationSystem.transitivity_rhs}
+  \uses{def:orientationSystem}
+  For any orientation system,
+  if $\orient(t, s, p)$ is not counterclockwise, $\orient(t, s, q)$ is
+    clockwise, $\orient(t, s, r)$ is not counterclockwise, then if neither
+    $\orient(t, p, q)$ nor $\orient(t, q, r)$ are clockwise, then neither is
+    $\orient(t, p, r)$.
 \end{lemma}
 \begin{proof}
   Grind the definitions.
 \end{proof}
 
-Another example would be that the the transitivity axiom should apply to three
-points on the right side of a line as well as to the left side:
+Similarly, interiority should give a counterclockwise triangle when $t$ is
+strictly inside it, or even when $t$ is on an edge but not at a vertex. In fact
+one counterclockwise premise is enough:
 
 \begin{lemma}
-  \TOOD[lean]
-  For any orientation system,
-  if $\orient(t, s, p)$ is not counterclockwise, $\orient(t, s, q)$ is
-    clockwise, $\orient(t, s, r)$ is not counterclockwise, then if neither
-    $\orient(p, t, q)$ nor $\orient(q, t, r)$ are clockwise, then neither is
-    $\orient(p, t, r)$.
+  \label{lem:interiorityCcw}
+  \lean{CGLean.OrientationSystem.interiority_ccw}
+  \uses{def:orientationSystem}
+  For any orientation system, if none of $\orient(t, q, r)$, $\orient(p, t, r)$,
+  or $\orient(p, q, t)$ are clockwise, and at least one of them is
+  counterclockwise, then $\orient(p, q, r)$ is counterclockwise.
 \end{lemma}
 \begin{proof}
-  Grind the definitions.
+  Grind.
 \end{proof}
 
 These kinds of lemmas are analogous to unit tests: they check specific
@@ -165,9 +272,11 @@ our case, we can prove that for nondegenerate points, our orientation system axi
 are equivalent to Knuth's counterclockwise axioms:
 
 \begin{lemma}
-  \TODO[lean]
+  \label{lem:toKnuth}
+  \lean{CGLean.OrientationSystem.toKnuth}
+  \uses{def:orientationSystem, def:knuthOrientation}
   If $\orient$ defines a valid orientation system, and we define a $CCW$
-  relation by $CCW(p, q, r)$ if and only if $\orient(p,q,r) = ccw$, then $CCW$
+  relation by $CCW(p, q, r)$ if and only if $\orient(p,q,r) = \ccw$, then $CCW$
   obeys Knuth's axioms (except for the nondegeneracy axiom).
 \end{lemma}
 \begin{proof}
@@ -175,14 +284,16 @@ are equivalent to Knuth's counterclockwise axioms:
 \end{proof}
 
 \begin{lemma}
-  \TODO[lean]
+  \label{lem:ofKnuth}
+  \lean{CGLean.OrientationOps.ofKnuth, CGLean.OrientationSystem.ofKnuth}
+  \uses{def:orientationSystem, def:knuthOrientation}
   If $CCW$ defines a valid (and computable) counterclockwiseness relation
   according to Knuth's definition, and we define an operation $\orient$ by
   \begin{displaymath}
     \orient(p,q,r) = \left\{\begin{array}{ll}
-      ccw & \text{if $CCW(p,q,r)} \\
-      cw & \text{if $CCW(q,p,r)$} \\
-      coll & \text{otherwise} \\
+      \ccw & \text{if $CCW(p,q,r)$} \\
+      \cw & \text{if $CCW(p,r,q)$} \\
+      \coll & \text{otherwise} \\
     \end{array}\right.
   \end{displaymath}
   then $\orient$ satisfies the orientation system axioms.
@@ -205,11 +316,11 @@ but rather to capture enough facts they could prove their algorithms correct%
 chirotope'', but we don't prove the equivalence here}.
 
 This leads to a third way that we can argue that our definition is ``correct'':
-the purpose of this definition is to serve as an interace between the low-level
+the purpose of our definition is to serve as an interface between the low-level
 number types and the high-level guarantees about our algorithms. As long as the
 axioms are (a) sufficient to prove properties of our algorithms (for example,
 that the interior of the union of arrangements is the union of their
-interiors), and (b) satisfied by the usual conterclockwiseness definition for
+interiors), and (b) satisfied by the usual counterclockwiseness definition for
 points in the plane, then the definition is ``good enough''.
 
 The first of these properties is demonstrated by the rest of the development
@@ -217,7 +328,7 @@ The first of these properties is demonstrated by the rest of the development
 prove that they are correct, we know that our axioms are sufficiently expressive.
 
 The second of these properties --- that plane points with the usual orientation
-function is a valid orientation system --- is proved in the next section.
+function is a valid orientation system --- is proved in the next subsection.
 
 \subsection{Orientation of points in the plane}
 
@@ -229,32 +340,35 @@ $det$:
   \label{def:det}
   \lean{CGLean.det}
   For points $p, q, r$ with coordinates in a ring,
-  $\det(p, q, r) = (q_x - p_x)(r_y - p_y) - (q_y - p_y)(r_x - p_x)$.
+  \begin{displaymath}
+    \det(p, q, r) := (q_x - p_x)(r_y - p_y) - (q_y - p_y)(r_x - p_x)
+  \end{displaymath}
 \end{definition}
 
 \begin{definition}
   \label{def:orient}
-  \TODO[lean]
+  \lean{CGLean.instOrientationOpsPoint, CGLean.orientation_eq_sign_det}
+  \uses{def:det}
   \begin{displaymath}
     \orient(p,q,r) := \left\{\begin{array}{ll}
-      ccw & \text{if $det(p,q,r) > 0$} \\
-      coll & \text{if $det(p,q,r) = 0$} \\
-      cw & \text{if $det(p,q,r) < 0$} \\
+      \ccw & \text{if $det(p,q,r) > 0$} \\
+      \coll & \text{if $det(p,q,r) = 0$} \\
+      \cw & \text{if $det(p,q,r) < 0$} \\
     \end{array}\right.
   \end{displaymath}
 \end{definition}
 
 There are a number of ways to understand this definition. One is that $\det$
-gives the area of the parallelogram spanned by $\overarrow{pq}$ and
-$\overarrow{pr}$, with the sign given by the clockwiseness. Another is that it
-is the determinant of the following matrix (which is where the name $\det$
-comes from):
+gives the area of the parallelogram spanned by $\overrightarrow{pq}$ and
+$\overrightarrow{pr}$, with the sign given by the clockwiseness (this is a
+basic result from planar geometry). Another is that it is the determinant of
+the following matrix (which is where the name $\det$ comes from):
 \begin{displaymath}
   \left(\begin{array}{lll}
-    p_x & p_y & 1
-    q_x & q_y & 1
+    p_x & p_y & 1 \\
+    q_x & q_y & 1 \\
     r_x & r_y & 1
-  \end{array}
+  \end{array}\right)
 \end{displaymath}
 
 The $\det$ function has a number of useful properties:
@@ -278,10 +392,11 @@ The $\det$ function has a number of useful properties:
 These properties make it easy to prove the orientation system axioms:
 \begin{theorem}
   \label{thm:pointOrientation}
-  \lean{CGLean.instOrientationSystemPoint, CGLean.orientation_eq_sign_det, CGLean.ccw_iff_det_pos}
-  \uses{def:orientationSystem, thm:detIdentities}
-  If $A$ is a linearly ordered commutative ring, then $\orient(p, q, r) =
-  \sign(\det(p, q, r))$ is an orientation system on $A^2$.
+  \lean{CGLean.instOrientationSystemPoint, CGLean.orientation_eq_ccw_iff,
+    CGLean.orientation_ne_cw_iff}
+  \uses{def:orientationSystem, def:orient, thm:detIdentities}
+  If $A$ is a linearly ordered commutative ring, then $\orient$ is a valid
+  orientation system on $A^2$.
 \end{theorem}
 
 \begin{proof}
@@ -292,10 +407,26 @@ These properties make it easy to prove the orientation system axioms:
 
   Transitivity requires slightly more effort: start with the fact that
   $\det(t, p, r)\det(t, s, q) = \det(t, s, p)\det(t, q, r) + \det(t, p, q)\det(t, s, r)$;
-  The 5 assumptions of the transitivity axioms let you show that the right-hand
+  the five assumptions of the transitivity axioms let you show that the right-hand
   side is nonnegative and that one of the two factors on the left-hand side is
   nonnegative; the other factor must therefore be nonnegative and happens to be
   the term you need to prove the conclusion.
 \end{proof}
+
+One last quick check: we would get an equally good orientation system if we
+swapped $\ccw$ and $\cw$ in our definition of $\orient$, but we would have the
+weird circumstance that an actual clock moves in the counterclockwise direction.
+We should double check an example to make sure we got it right:
+
+\begin{lemma}
+  \label{lem:clockwiseExample}
+  \lean{CGLean.orientation_example_cw}
+  \uses{def:orient}
+  The triangle $(0,0) → (0,1) → (1,0)$ is clockwise.
+\end{lemma}
+\begin{proof}
+  More grindin'.
+\end{proof}
+
 
 % vim: ts=2 sw=2 et ai
