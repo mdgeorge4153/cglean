@@ -405,19 +405,18 @@ These properties make it easy to prove the orientation system axioms:
 \end{theorem}
 
 \begin{proof}
-  The proof of cyclicity follows immediately from $\det(q,r,p) = \det(p,q,r)$.
-  The swap rule follows immediately from $\det(p,r,q) = -\det(p,q,r)$ and the
-  way we've mapped signs to orientations. Interiority follows from $\det(p,q,r)
-  = \det(t,q,r) + \det(p,t,r) + \det(p,q,t)$.
+  The proof of cyclicity follows immediately from the first equation of
+  Lemma~\ref{thm:detIdentities}.
+  The swap rule follows immediately from the second and the
+  way we've mapped signs to orientations. Interiority follows from the third.
 
-  Transitivity requires slightly more effort: start with the fact that
-  $\det(t, p, r)\det(t, s, q) = \det(t, s, p)\det(t, q, r) + \det(t, p, q)\det(t, s, r)$;
-  the five assumptions of the transitivity axioms let you show that the right-hand
-  side is nonnegative and that one of the two factors on the left-hand side is
-  positive; the other factor must therefore be nonnegative and happens to be
-  the term you need to prove the conclusion. The fact that the known LHS factor
-  is strictly positive is exactly where the requirement that $\orient(t,s,q)
-  \neq \coll$ is used.
+  Transitivity requires slightly more effort: start with fourth equation of
+  Lemma~\ref{thm:detIdentities}. The five assumptions of the transitivity
+  axiom let you show that the right-hand side is nonnegative and that one of
+  the two factors on the left-hand side is positive; the other factor must
+  therefore be nonnegative and happens to be the term you need to prove the
+  conclusion. The fact that the known LHS factor is strictly positive is
+  exactly where the requirement that $\orient(t,s,q) \neq \coll$ is used.
 \end{proof}
 
 One last note: we would still get a valid orientation system if we swapped
