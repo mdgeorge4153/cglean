@@ -36,8 +36,18 @@ open LeanCert.Core
 /-! ### Rounding -/
 
 /-- Significant bits kept in each endpoint. Exact dyadic products double the
-mantissa, so every arithmetic result is rounded back to this. -/
-def precision : Nat := 64
+mantissa, so every arithmetic result is rounded back to this.
+
+Fewer bits make each operation cheaper, but widen the intervals, so more
+comparisons fall back on exact arithmetic. 24 was chosen by measurement:
+- On the drag demo (`CGLeanWeb/Drag.lean`), 24 bits is about 25% faster than
+  31 or 64.
+- On `bench`'s points constructed from intersections of intersections,
+  fallbacks are about as rare at 24 bits as at 64 (59 against 55 of 2000).
+  At 20 bits they double, and at 15 bits they rise tenfold.
+
+Deeper constructions may need more; revisit once there is more geometry. -/
+def precision : Nat := 24
 
 /-- Round each endpoint of `I` outward to `precision` significant bits. -/
 def trim (I : IntervalDyadic) : IntervalDyadic :=
@@ -48,17 +58,21 @@ def trim (I : IntervalDyadic) : IntervalDyadic :=
       _ ≤ (I.hi.normalizeUp precision).toRat := LeanCert.Core.Dyadic.toRat_normalizeUp_ge _ _⟩
 
 /-- Absolute precision, as a binary exponent, for results that pass through
-rational intervals. -/
-def ratPrec : Int := -(precision : Int)
+rational intervals. Those results are then trimmed to `precision`. This is
+independent of `precision`: an absolute precision of `2^-precision` would lose
+all relative precision in the reciprocal of anything larger than
+`2^precision`. -/
+def ratPrec : Int := -64
 
 /-! ### Constants -/
 
 /-- The interval containing exactly the integer `i`. -/
 def ofInt (i : ℤ) : IntervalDyadic := IntervalDyadic.singleton (LeanCert.Core.Dyadic.ofInt i)
 
-/-- An interval containing the rational `q`, exact when `q` is dyadic enough. -/
+/-- An interval containing the rational `q`, exact when `q` is dyadic enough,
+rounded to `precision` bits like every arithmetic result. -/
 def ofRat (q : ℚ) : IntervalDyadic :=
-  IntervalDyadic.ofIntervalRat (IntervalRat.singleton q) ratPrec
+  trim (IntervalDyadic.ofIntervalRat (IntervalRat.singleton q) ratPrec)
 
 /-! ### Powers, reciprocals and square roots -/
 
@@ -117,7 +131,8 @@ theorem mem_ofInt (i : ℤ) : (i : ℝ) ∈ ofInt i := by
     IntervalDyadic.mem_singleton (LeanCert.Core.Dyadic.ofInt i)
 
 theorem mem_ofRat (q : ℚ) : (q : ℝ) ∈ ofRat q :=
-  IntervalDyadic.mem_ofIntervalRat (IntervalRat.mem_singleton q) ratPrec (by simp [ratPrec])
+  mem_trim <|
+    IntervalDyadic.mem_ofIntervalRat (IntervalRat.mem_singleton q) ratPrec (by simp [ratPrec])
 
 theorem mem_pow {x : ℝ} {I : IntervalDyadic} (hx : x ∈ I) : ∀ n, x ^ n ∈ pow I n
   | 0 => by simpa [pow] using mem_ofInt 1
