@@ -130,13 +130,14 @@ jobs:
 
       # The API documentation goes under `docs/`, which is where the blueprint's
       # `\dochome` points its statement links, and the demo under `demo/`,
-      # where the blueprint embeds it.
+      # where the blueprint embeds it. The prototypes go under
+      # `demo/prototypes/`, unlinked, so that they can be opened by URL.
       - name: Collect the demo and the documentation
         if: github.ref == 'refs/heads/main'
         run: |
           mkdir -p _part/demo
           cp -r docbuild/.lake/build/doc _part/docs
-          cp -r web/index.html web/main.js web/dist _part/demo/
+          cp -r web/index.html web/main.js web/dist web/prototypes _part/demo/
 
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7

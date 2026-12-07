@@ -42,7 +42,8 @@ Prototypes
 ----------
 
 `prototypes/` holds standalone pages that the demo may later draw on. They
-aren't built or deployed; open one directly in a browser.
+aren't built, and nothing links to them, but CI publishes them beside the demo,
+under `demo/prototypes/`; locally, open one directly in a browser.
 
     prototypes/merging-texture.html   an animated WebGL texture for the
                                       draggable shapes: a dragged shape
