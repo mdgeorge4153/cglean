@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Merging Texture</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111218; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+  #hud {
+    position: fixed; left: 12px; bottom: 12px; padding: 10px 14px; border-radius: 10px;
+    background: rgba(20,21,28,.7); color: #cfd3e0; font: 12px/1.6 system-ui, sans-serif;
+    backdrop-filter: blur(6px); user-select: none;
+  }
+  #hud label { display: flex; align-items: center; gap: 8px; }
+  #hud input { width: 120px; }
+  #hud output { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
+  #hud b { font-weight: 600; color: #fff; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div><b>Drag a shape.</b> Release to let it merge back.</div>
+  <label>split radius <input id="rad" type="range" min="0" max="4" step="0.05" value="2.0"> <output id="rad-v"></output></label>
+  <label>ripple <input id="rip" type="range" min="0" max="8" step="0.1" value="4"> <output id="rip-v"></output></label>
+  <label><input id="pts" type="checkbox"> show control points</label>
+  <label><input id="smooth" type="checkbox" checked> smooth colors</label>
+  <label>merge time <input id="tau" type="range" min="0.1" max="4" step="0.1" value="2.2"> <output id="tau-v"></output></label>
+</div>
+
+<script>
+'use strict';
+/* ------------------------------------------------------------------ paths
+ * A path is a sum of sinusoids with incommensurate random frequencies:
+ *   p(t) = sum_k a_k * (sin(wx_k t + px_k), sin(wy_k t + py_k)),  sum a_k = 1
+ * Smooth, stateless (any t), and never visibly repeats. Returns a point in [-1,1]^2.
+ * (Tangy's Oscillate was the single-term case: one sine per axis.)
+ */
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function makePath(rng, terms, wLo, wHi) {
+  const ts = []; let sum = 0;
+  for (let k = 0; k < terms; k++) {
+    const a = 1 / (1 + k * 0.7); sum += a;
+    ts.push({ a, wx: wLo + rng() * (wHi - wLo), wy: wLo + rng() * (wHi - wLo),
+              px: rng() * 6.283, py: rng() * 6.283 });
+  }
+  ts.forEach(t => t.a /= sum);
+  return (t, out, i) => {
+    let x = 0, y = 0;
+    for (const m of ts) { x += m.a * Math.sin(m.wx * t + m.px); y += m.a * Math.sin(m.wy * t + m.py); }
+    out[2 * i] = x; out[2 * i + 1] = y;
+  };
+}
+const rng = mulberry32(7);
+// NW parent paths (slow, gentle) and NW x 3 child offset paths (faster, higher frequencies).
+const NW = 5;                       // Tangy: 5 waves
+// Parents are fixed for the whole session (they are the shared background animation).
+// Child offsets are per shape and re-drawn at every pick-up (see grab()); merging only scales
+// their amplitude (never their time rate), so there are no phase jumps.
+const MAX = 8;                      // max shapes
+const NC = NW * 3;                  // children per shape
+const parents = Array.from({ length: NW }, () => makePath(rng, 3, 0.05, 0.25));
+const P = new Float32Array(NW * 2), O = new Float32Array(MAX * NC * 4);
+const tmp = new Float32Array(2);
+const smootherstep = u => u * u * u * (u * (u * 6 - 15) + 10);
+
+/* ------------------------------------------------------------------ shapes
+ * World units: y in [-1,1] (up), x in [-aspect, aspect].
+ * s = lift amount (0 = part of the shared texture, 1 = fully split)
+ * g = how far the shape has been dragged while (partly) lifted
+ */
+const shapes = [
+  [-0.62, 0.40, 0.30, 0.30, 0.30], [ 0.00, 0.40, 0.30, 0.30, 0.06], [ 0.62, 0.40, 0.30, 0.30, 0.30],
+  [-0.62,-0.22, 0.30, 0.30, 0.06], [ 0.00,-0.22, 0.30, 0.30, 0.30], [ 0.62,-0.22, 0.30, 0.30, 0.06],
+  [-0.31,-0.72, 0.62, 0.17, 0.08], [ 0.60,-0.72, 0.30, 0.17, 0.17],
+].map(([x, y, hw, hh, r]) => ({ x, y, hw, hh, r, s: 0, u: 0, g: [0, 0], held: false,
+  paths: null, tGrab: 0, p0: new Float32Array(NC * 3), base: new Float32Array(NC * 3), off: new Float32Array(NC * 3) }));
+// Stagger the layout a bit so they read as pieces of one slab with thin gaps.
+shapes.forEach(sh => { sh.hw -= 0.012; sh.hh -= 0.012; sh.r = Math.min(sh.r, Math.min(sh.hw, sh.hh)); });
+
+function sdBox(px, py, hw, hh, r) {
+  const qx = Math.abs(px) - hw + r, qy = Math.abs(py) - hh + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+
+/* ------------------------------------------------------------------ GL */
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false });
+if (!gl) document.body.textContent = 'WebGL2 required';
+
+const VS = `#version 300 es
+in vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
+
+const FS = `#version 300 es
+precision highp float;
+#define MAX ${MAX}
+uniform vec2  uRes;
+#define NW ${NW}
+#define TSCALE 4.0         // Tangy's view spans +-4 units on its short axis; world here spans +-1
+uniform vec2  uP[NW];      // parent wave centres (Tangy units)
+uniform vec4  uO[MAX * NW * 3];  // per-shape children: xy = offset (Tangy units), z = ripple phase (radians)
+const float RADIUS = 15.0, FREQ = 1.0;
+const vec3  COLOR1 = vec3(0.0, 0.0, 1.0), COLOR2 = vec3(0.2, 0.0, 0.5);
+uniform int   uCount;
+uniform float uSmooth;
+uniform float uPts;        // 1 = draw control points
+uniform vec4  uA[MAX];     // x, y, halfW, halfH
+uniform vec4  uB[MAX];     // radius, s, gx, gy
+out vec4 outColor;
+
+float sdBox(vec2 p, vec2 hb, float r) {
+  vec2 q = abs(p) - hb + r;
+  return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r;
+}
+
+// Tangy's wave_height: attenuated cosine ring around a wave centre
+float waveHeight(vec2 x, vec2 c, float ph) {
+  float d = length(x - c);
+  return max(RADIUS - d, 0.0) / RADIUS * (1.0 + cos(d / FREQ - ph)) / 2.0;
+}
+
+// Tangy's shader at world point w, with lift amount s and drag offset gT (Tangy units).
+vec3 texture3(vec2 w, float s, vec2 gT, int si) {
+  vec2 x = w * TSCALE;
+  float h = 0.;
+  for (int i = 0; i < NW; i++) {
+    if (s > 1e-4) {
+      // each wave splits into 3 children; take the mean contribution.
+      // at s = 0 all three coincide with the parent -> identical to the else branch.
+      float a = 0.;
+      for (int j = 0; j < 3; j++) { vec4 o = uO[si * NW * 3 + i * 3 + j]; a += waveHeight(x, uP[i] + s * (gT + o.xy), s * o.z); }
+      h += a / 3.;
+    } else {
+      h += waveHeight(x, uP[i], 0.0);
+    }
+  }
+  // sharp: Tangy's sawtooth (jumps from purple back to blue). smooth: same period, no jump.
+  float f = uSmooth > 0.5 ? 0.5 - 0.5 * cos(6.2831853 * h) : fract(h);
+  return mix(COLOR1, COLOR2, f);
+}
+void main() {
+  vec2 x = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * uRes.y);
+  float px = 2.0 / uRes.y;
+  vec3 col = mix(vec3(0.075, 0.08, 0.10), vec3(0.04, 0.04, 0.055), length(x) * 0.5);
+
+  // composite shapes bottom (index 0) to top; lifted shapes cast a shadow on everything below
+  for (int i = 0; i < MAX; i++) {
+    if (i >= uCount) break;
+    vec4 A = uA[i], B = uB[i];
+    float s = B.y;
+    vec2 p = x - A.xy;
+    if (s > 1e-3) {
+      float sd = sdBox(p - vec2(0., -0.05 * s), A.zw, B.x);
+      col *= 1.0 - 0.55 * s * (1.0 - smoothstep(-0.02, 0.07 + 0.05 * s, sd));
+    }
+    float d = sdBox(p, A.zw, B.x);
+    float cover = 1.0 - smoothstep(-0.5 * px, 0.5 * px, d);
+    if (cover > 0.) {
+      vec3 c = texture3(x, s, B.zw * TSCALE, i);
+      c += 0.12 * s * (1.0 - smoothstep(0., 0.02, -d)); // faint lit rim on lifted shape
+      col = mix(col, c, cover);
+    }
+  }
+  if (uPts > 0.5) {
+    // parents: rings at their world position. children (only for lifted shapes): dots, same hue as parent.
+    for (int i = 0; i < NW; i++) {
+      vec3 hue = 0.5 + 0.5 * cos(6.2832 * (float(i) / float(NW) + vec3(0.0, 0.33, 0.67)));
+      float r = length(x - uP[i] / TSCALE);
+      col = mix(col, hue, (1.0 - smoothstep(0.0, px, abs(r - 0.028) - px)) );
+      for (int k = 0; k < MAX; k++) {
+        if (k >= uCount) break;
+        float s = uB[k].y;
+        if (s < 1e-3) continue;
+        for (int j = 0; j < 3; j++) {
+          vec4 o = uO[k * NW * 3 + i * 3 + j];
+          vec2 c = (uP[i] + s * (uB[k].zw * TSCALE + o.xy)) / TSCALE;
+          col = mix(col, hue, s * (1.0 - smoothstep(0.012 - px, 0.012 + px, length(x - c))));
+        }
+      }
+    }
+  }
+  outColor = vec4(col, 1.);
+}`;
+
+function compile(type, src) {
+  const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+  return sh;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'a');
+gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(prog, n);
+const uRes = U('uRes'), uP = U('uP'), uO = U('uO'), uCount = U('uCount'), uSmoothLoc = U('uSmooth'), uPtsLoc = U('uPts'), uA = U('uA'), uB = U('uB');
+const bufA = new Float32Array(MAX * 4), bufB = new Float32Array(MAX * 4);
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+addEventListener('resize', resize); resize();
+
+/* ------------------------------------------------------------------ interaction */
+// live numeric readouts next to the sliders
+for (const id of ['rip', 'rad', 'tau']) {
+  const inp = document.getElementById(id), out = document.getElementById(id + '-v');
+  const show = () => { out.textContent = parseFloat(inp.value).toFixed(inp.step.length > 3 ? 2 : 1); };
+  inp.addEventListener('input', show); show();
+}
+const smoothEl = document.getElementById('smooth'), ptsEl = document.getElementById('pts');
+const EASE = 0.8;   // seconds for the deviation to fade in after pick-up
+const ripEl = document.getElementById('rip'), radEl = document.getElementById('rad'), tauEl = document.getElementById('tau');
+let held = null, last = null;
+const toWorld = e => [(e.clientX - innerWidth / 2) / (innerHeight / 2), -(e.clientY - innerHeight / 2) / (innerHeight / 2)];
+
+function grab(sh, t) {
+  // Children start exactly where they currently are relative to their parents: s*(drag + offset),
+  // which is 0 if fully merged (the picture is unchanged at pick-up) or the partly-merged
+  // displacement if re-grabbed mid-merge. Then s jumps to 1 and they continue on NEW random paths.
+  for (let k = 0; k < NC; k++) {
+    sh.base[3 * k]     = sh.s * (sh.g[0] * 4 + sh.off[3 * k]);      // 4 = TSCALE (world -> Tangy units)
+    sh.base[3 * k + 1] = sh.s * (sh.g[1] * 4 + sh.off[3 * k + 1]);
+    sh.base[3 * k + 2] = sh.s * sh.off[3 * k + 2];
+  }
+  sh.g[0] = sh.g[1] = 0;
+  // paths[k] = position path, paths[NC + k] = ripple-phase path (x component only)
+  sh.paths = Array.from({ length: 2 * NC }, (_, k) => k < NC ? makePath(Math.random, 3, 0.35, 1.0)
+                                                              : makePath(Math.random, 3, 0.4, 1.2));
+  sh.tGrab = t;
+  for (let k = 0; k < NC; k++) {
+    sh.paths[k](t, tmp, 0);      sh.p0[3 * k] = tmp[0]; sh.p0[3 * k + 1] = tmp[1];
+    sh.paths[NC + k](t, tmp, 0); sh.p0[3 * k + 2] = tmp[0];
+  }
+}
+
+canvas.addEventListener('pointerdown', e => {
+  const [wx, wy] = toWorld(e);
+  for (let i = shapes.length - 1; i >= 0; i--) {         // topmost first
+    const s = shapes[i];
+    if (sdBox(wx - s.x, wy - s.y, s.hw, s.hh, s.r) < 0) {
+      held = s; held.held = true; last = [wx, wy]; grab(s, performance.now() / 1000);
+      shapes.splice(i, 1); shapes.push(s);                // raise to top of z-order
+      canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging');
+      return;
+    }
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!held) return;
+  const [wx, wy] = toWorld(e);
+  const dx = wx - last[0], dy = wy - last[1];
+  held.x += dx; held.y += dy;
+  held.g[0] += dx; held.g[1] += dy;   // control points ride along (scaled by s in the shader)
+  last = [wx, wy];
+});
+const release = () => { if (held) held.held = false; held = null; canvas.classList.remove('dragging'); };
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+
+/* ------------------------------------------------------------------ frame loop */
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min((now - prev) / 1000, 0.1); prev = now;
+  const t = now / 1000, aspect = innerWidth / innerHeight;
+  const tau = parseFloat(tauEl.value), radius = parseFloat(radEl.value), ripple = parseFloat(ripEl.value);
+
+  // wave centres in Tangy units (view is +-4 high): parents roam the view, children are offsets
+  parents.forEach((f, i) => f(t, P, i));
+  for (let i = 0; i < NW; i++) { P[2 * i] *= 3 * Math.max(aspect, 1); P[2 * i + 1] *= 3; }
+
+  // s = 1 the instant a shape is grabbed (children start on top of their parents, so nothing
+  // visibly changes). Only the drop needs a transition: u falls linearly to 0 over `tau` seconds
+  // and smootherstep gives zero velocity AND acceleration at both ends.
+  shapes.forEach((s, i) => {
+    s.u = s.held ? 1 : Math.max(0, s.u - dt / tau);
+    if (!s.held && s.u === 0) s.g[0] = s.g[1] = 0;      // fully merged: forget drag
+    s.s = smootherstep(s.u);
+
+    // child state = base + a(t) * (path(t) - path(t_grab)). `a` eases in over EASE seconds, so the
+    // deviation starts with zero value AND zero velocity. Evaluated after release too, so a
+    // merging shape keeps moving smoothly.
+    if (s.paths) {
+      const a = smootherstep(Math.min(1, (t - s.tGrab) / EASE));
+      for (let k = 0; k < NC; k++) {
+        s.paths[k](t, tmp, 0);
+        s.off[3 * k]     = s.base[3 * k]     + a * (tmp[0] - s.p0[3 * k])     * radius;
+        s.off[3 * k + 1] = s.base[3 * k + 1] + a * (tmp[1] - s.p0[3 * k + 1]) * radius;
+        s.paths[NC + k](t, tmp, 0);
+        s.off[3 * k + 2] = s.base[3 * k + 2] + a * (tmp[0] - s.p0[3 * k + 2]) * ripple;
+        const o = (i * NC + k) * 4;
+        O[o] = s.off[3 * k]; O[o + 1] = s.off[3 * k + 1]; O[o + 2] = s.off[3 * k + 2]; O[o + 3] = 0;
+      }
+    } else O.fill(0, i * NC * 4, (i + 1) * NC * 4);
+  });
+
+  shapes.forEach((s, i) => {
+    bufA.set([s.x, s.y, s.hw, s.hh], i * 4);
+    bufB.set([s.r, s.s, s.g[0], s.g[1]], i * 4);
+  });
+  gl.uniform2f(uRes, canvas.width, canvas.height);
+  gl.uniform2fv(uP, P); gl.uniform4fv(uO, O);
+  gl.uniform1i(uCount, shapes.length);
+  gl.uniform1f(uPtsLoc, ptsEl.checked ? 1 : 0);
+  gl.uniform1f(uSmoothLoc, smoothEl.checked ? 1 : 0);
+  gl.uniform4fv(uA, bufA); gl.uniform4fv(uB, bufB);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
