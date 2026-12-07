@@ -155,6 +155,10 @@ arrangements. The names are still open.
   saves the per-operation thunks and quotient bookkeeping, but not Shewchuk's
   tighter bounds.
 - **When:** only once the demo's timing (#35) shows predicates dominating.
+  So far it doesn't. On #40's triangle demo, number-level filtering already
+  runs at about 0.27× the time of exact arithmetic in WebAssembly. #40 also
+  measured the interval precision and set it to 24 bits, to revisit once
+  deeper constructions exist (milestones 3 and 4).
 
 ### Behaviour to keep in mind
 
@@ -164,7 +168,7 @@ accepted for now. Sliding along the boundary would need a different spec.
 
 ## Milestones
 
-1. **#23: orientation and `det`.** Mike reviews it and writes the blueprint's
+1. **#23: orientation and `det`.** Done. #23 has merged, with the blueprint's
    Primitives chapter.
 2. **Point and fixed convex obstacles.**
    - Lean:
@@ -177,11 +181,21 @@ accepted for now. Sliding along the boundary would need a different spec.
    - Demo:
      - replace `Box` with obstacles;
      - move `Drag.lean` onto the library's `Point k`.
+
+     #40 does both for one fixed triangle. The code is demo-only and has no
+     proofs:
+     - it locates the cursor by the three edge orientations;
+     - it finds the closest point by clamped projection onto each edge.
+
+     What remains is to replace that code with the library's convex polygon
+     and lazy union, and to add more obstacles.
    - Proofs come after, asking Mike first about the ones he wants to write.
 3. **Dragged convex polygon.**
    - Convex hull (Jarvis march; the Convex Hull chapter) and Minkowski
      difference.
    - 15° rotations.
+   - Drawing: `web/prototypes/merging-texture.html` (#41) is a WebGL texture
+     for the dragged shapes. It is a standalone prototype for now.
    - This reaches parity with OCaml, except that the union is still lazy.
 4. **Sweep-line union and fast point location,** each proved equal to the lazy
    union.
