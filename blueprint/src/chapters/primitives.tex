@@ -222,10 +222,12 @@ any third point:
   \lean{CGLean.orientation_self_left, CGLean.orientation_self_right,
     CGLean.orientation_self_outer}
   \uses{def:orientationSystem}
+  \leanok
   For any valid orientation system, $\orient(p,p,q) = \coll$. Likewise for
   $\orient(p,q,p)$ and $\orient(q,p,p)$.
 \end{lemma}
 \begin{proof}
+  \leanok
   Grind the definitions.
 \end{proof}
 
@@ -236,6 +238,7 @@ points on the right side of a line as well as to the left side:
   \label{lem:transitivityRhs}
   \lean{CGLean.OrientationSystem.transitivity_rhs}
   \uses{def:orientationSystem}
+  \leanok
   For any valid orientation system,
   if $\orient(t, s, p)$ is not counterclockwise, $\orient(t, s, q)$ is
     clockwise, and $\orient(t, s, r)$ is not counterclockwise, then if neither
@@ -243,6 +246,7 @@ points on the right side of a line as well as to the left side:
     $\orient(t, p, r)$ isn't either.
 \end{lemma}
 \begin{proof}
+  \leanok
   Grind the definitions, using the interiority axiom with $s$ as the center point.
 \end{proof}
 
@@ -254,11 +258,13 @@ collinear with each pair of them as well.
   \label{lem:interiorityCcw}
   \lean{CGLean.OrientationSystem.interiority_ccw}
   \uses{def:orientationSystem}
+  \leanok
   For any valid orientation system, if none of $\orient(t, q, r)$, $\orient(p, t, r)$,
   or $\orient(p, q, t)$ is clockwise, and at least one of them is
   counterclockwise, then $\orient(p, q, r)$ is counterclockwise.
 \end{lemma}
 \begin{proof}
+  \leanok
   Grind.
 \end{proof}
 
@@ -273,12 +279,14 @@ are equivalent to Knuth's counterclockwise axioms:
 \begin{lemma}
   \label{lem:toKnuth}
   \lean{CGLean.OrientationSystem.toKnuth}
+  \leanok
   \uses{def:orientationSystem, def:knuthOrientation}
   If $\orient$ defines a valid orientation system, and we define a $CCW$
   relation by $CCW(p, q, r)$ if and only if $\orient(p,q,r) = \ccw$, then $CCW$
   obeys Knuth's axioms (except for the nondegeneracy axiom).
 \end{lemma}
 \begin{proof}
+  \leanok
   Grind it out.
 \end{proof}
 
@@ -286,6 +294,7 @@ are equivalent to Knuth's counterclockwise axioms:
   \label{lem:ofKnuth}
   \lean{CGLean.OrientationOps.ofKnuth, CGLean.OrientationSystem.ofKnuth}
   \uses{def:orientationSystem, def:knuthOrientation}
+  \leanok
   If $CCW$ defines a valid (and computable) counterclockwiseness relation
   according to Knuth's definition, and we define an operation $\orient$ by
   \begin{displaymath}
@@ -298,6 +307,7 @@ are equivalent to Knuth's counterclockwise axioms:
   then $\orient$ satisfies the orientation system axioms.
 \end{lemma}
 \begin{proof}
+  \leanok
   Grind it.
 \end{proof}
 
@@ -338,6 +348,7 @@ $\det$:
 \begin{definition}
   \label{def:det}
   \lean{CGLean.det}
+  \leanok
   For points $p, q, r$ with coordinates in a ring,
   \begin{displaymath}
     \det(p, q, r) := (q_x - p_x)(r_y - p_y) - (q_y - p_y)(r_x - p_x)
@@ -348,6 +359,7 @@ $\det$:
   \label{def:orient}
   \lean{CGLean.instOrientationOpsPoint, CGLean.orientation_eq_sign_det}
   \uses{def:det}
+  \leanok
   For points $p, q, r$ with coordinates in a linearly ordered ring,
   \begin{displaymath}
     \orient(p,q,r) := \left\{\begin{array}{ll}
@@ -382,6 +394,7 @@ The $\det$ function has a number of useful properties:
   \label{thm:detIdentities}
   \lean{CGLean.det_cyclic, CGLean.det_swap, CGLean.det_sum, CGLean.det_plucker}
   \uses{def:det}
+  \leanok
   For all points $p, q, r, s, t$:
   \begin{enumerate}
     \item $\det(q, r, p) = \det(p, q, r)$
@@ -391,20 +404,22 @@ The $\det$ function has a number of useful properties:
   \end{enumerate}
 \end{lemma}
 \begin{proof}
+  \leanok
   Just multiply everything out.
 \end{proof}
 
 These properties make it easy to prove the orientation system axioms:
 \begin{theorem}
   \label{thm:pointOrientation}
-  \lean{CGLean.instOrientationSystemPoint, CGLean.orientation_eq_ccw_iff,
-    CGLean.orientation_ne_cw_iff}
+  \lean{CGLean.instOrientationSystemPoint}
   \uses{def:orientationSystem, def:orient, thm:detIdentities}
+  \leanok
   If $A$ is a linearly ordered commutative ring, then $\orient$ is a valid
   orientation system on $A^2$.
 \end{theorem}
 
 \begin{proof}
+  \leanok
   The proof of cyclicity follows immediately from the first equation of
   Lemma~\ref{thm:detIdentities}.
   The swap rule follows immediately from the second and the
@@ -432,9 +447,11 @@ Our definition in this subsection is consistent with a $y$ axis that goes up:
   \label{lem:clockwiseExample}
   \lean{CGLean.orientation_example_cw}
   \uses{def:orient}
+  \leanok
   The triangle $(0,0) → (0,1) → (1,0)$ is clockwise.
 \end{lemma}
 \begin{proof}
+  \leanok
   Immediate.
 \end{proof}
 

@@ -116,7 +116,7 @@ theorem orientation_ne_cw_iff {p q r : Point k} :
 variable [IsStrictOrderedRing k]
 
 open OrientationType in
-instance : OrientationSystem (Point k) where
+instance instOrientationSystemPoint : OrientationSystem (Point k) where
   toOrientationOps := inferInstance
   cyclic p q r := by rw [orientation_eq_sign_det, orientation_eq_sign_det, det_cyclic]
   swap p q r := by
