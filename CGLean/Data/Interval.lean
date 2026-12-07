@@ -87,7 +87,8 @@ when the intervals overlap. -/
 def compare? (x y : IntervalDyadic) : Option Ordering :=
   if x.hi < y.lo then some .lt
   else if y.hi < x.lo then some .gt
-  else if compare x.lo x.hi == .eq && compare x.hi y.lo == .eq && compare y.lo y.hi == .eq then some .eq
+  else if compare x.lo x.hi == .eq && compare x.hi y.lo == .eq && compare y.lo y.hi == .eq then
+    some .eq
   else none
 
 /-! ## Theory -/
@@ -176,11 +177,11 @@ theorem compare_of_compare? {x y : IntervalDyadic} {o : Ordering}
     have : (x.hi.toRat < (y.lo.toRat : ℝ)) := by
       exact_mod_cast (dyadic_lt_iff_toRat_lt x.hi y.lo).mp h1
     linarith
-  . apply compare_gt_iff_gt.mpr
+  · apply compare_gt_iff_gt.mpr
     have : (y.hi.toRat < (x.lo.toRat : ℝ)) := by
       exact_mod_cast (dyadic_lt_iff_toRat_lt y.hi x.lo).mp h2
     linarith
-  . apply compare_eq_iff_eq.mpr
+  · apply compare_eq_iff_eq.mpr
     simp at h3
     obtain ⟨⟨he1, he2⟩, he3⟩ := h3
     rw [he1] at halo
@@ -205,9 +206,9 @@ theorem compare?_complete {x y : IntervalDyadic} (h : compare? x y = none) :
   unfold compare? at h; split_ifs at h with h1 h2 h3; simp at h3
 
   intro e; cases hab : compare (x.lo.toRat : ℝ) y.hi.toRat <;> rw [hab, eq_comm] at e
-  . simp [compare_lt_iff_lt] at *; linarith
-  . simp at *; apply h3 <;> linarith
-  . simp [compare_gt_iff_gt] at *; linarith
+  · simp [compare_lt_iff_lt] at *; linarith
+  · simp at *; apply h3 <;> linarith
+  · simp [compare_gt_iff_gt] at *; linarith
 
 /-! ## Approximating reals by intervals -/
 

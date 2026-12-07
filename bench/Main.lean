@@ -52,7 +52,8 @@ def countPos (pts : Array (R × R)) (triples : Array (Nat × Nat × Nat)) : Nat 
   triples.foldl (fun acc (i, j, k) => if 0 < orient pts[i]! pts[j]! pts[k]! then acc + 1 else acc) 0
 end
 
-def countZero {R : Type} [CommRing R] [LinearOrder R] [Inhabited R] (pts : Array (R × R)) (triples : Array (Nat × Nat × Nat)) : Nat :=
+def countZero {R : Type} [CommRing R] [LinearOrder R] [Inhabited R] (pts : Array (R × R))
+    (triples : Array (Nat × Nat × Nat)) : Nat :=
   triples.foldl (fun acc (i, j, k) => if orient pts[i]! pts[j]! pts[k]! = 0 then acc + 1 else acc) 0
 
 def timeIt (label : String) (f : Unit → Nat) : IO Unit := do
@@ -138,7 +139,9 @@ def main (args : List String) : IO Unit := do
   timeIt "exact   " fun _ => countPos (level (level pts 300 seed) 100 (seed+1)) t2
   timeIt "filtered" fun _ => countPos (level (level fpts 300 seed) 100 (seed+1)) t2
   report "filtered" (level (level fpts 300 seed) 100 (seed+1)) t2
-  IO.println s!"exact zeros: depth0 {countZero pts t0}, depth1 {countZero (level pts 300 seed) t1}, depth2 {countZero (level (level pts 300 seed) 100 (seed+1)) t2}"
+  IO.println s!"exact zeros: depth0 {countZero pts t0}, \
+    depth1 {countZero (level pts 300 seed) t1}, \
+    depth2 {countZero (level (level pts 300 seed) 100 (seed+1)) t2}"
   IO.println "== degenerate: 100 intersections with one fixed line, 100 tests (all collinear)"
   timeIt "exact   " fun _ => countPos (onLine pts 100 seed) tc
   timeIt "filtered" fun _ => countPos (onLine fpts 100 seed) tc

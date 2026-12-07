@@ -40,7 +40,9 @@ public instance: HAdd (Arrangement k) (Point k) (Arrangement k) where
   hAdd r offset := {
     edges := do
       let (source, edges) ← r.edges
-      pure (source + offset, List.map (fun e => {target := e.target + offset, left_in := e.left_in, right_in := e.right_in}) edges)
+      pure (source + offset,
+        edges.map fun e =>
+          {target := e.target + offset, left_in := e.left_in, right_in := e.right_in})
   }
 
 public instance : Region (Arrangement k) (Point k) where

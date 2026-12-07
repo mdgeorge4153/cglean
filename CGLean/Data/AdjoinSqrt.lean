@@ -325,7 +325,8 @@ end OrderRing
 
 section OrderField
 
-variable [Field R] [LinearOrder R] [IsStrictOrderedRing R] [Fact (¬ IsSquare n)] [pos : Fact (0 < n)]
+variable [Field R] [LinearOrder R] [IsStrictOrderedRing R]
+  [Fact (¬ IsSquare n)] [pos : Fact (0 < n)]
 
 /-- Only `0` is both non-negative and non-positive. -/
 public lemma nonneg_antisymm {x : AdjoinSqrt R n}

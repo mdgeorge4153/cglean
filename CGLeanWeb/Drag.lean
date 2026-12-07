@@ -170,7 +170,8 @@ def traceSize : IO UInt32 := return (← live.get).trace.size.toUInt32
 @[export cglean_replay]
 def replayTrace (exact : UInt8) : IO String := do
   let l ← live.get
-  return if exact != 0 then replay (l.start.map CGLean.Filtered.get) l.trace else replay l.start l.trace
+  return if exact != 0 then replay (l.start.map CGLean.Filtered.get) l.trace
+    else replay l.start l.trace
 
 -- For the native benchmark: the built-in drag, from the initial state.
 def useSyntheticTrace : IO Unit :=

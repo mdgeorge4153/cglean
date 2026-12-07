@@ -37,4 +37,5 @@ def main (args : List String) : IO Unit := do
   IO.println (line "exact" e)
   IO.println (line "filtered" f)
   IO.println s!"filtered / exact: {f / e}"
-  IO.println (if eOut == fOut then s!"both end at {eOut}" else s!"DISAGREE: exact {eOut}, filtered {fOut}")
+  IO.println <|
+    if eOut == fOut then s!"both end at {eOut}" else s!"DISAGREE: exact {eOut}, filtered {fOut}"
