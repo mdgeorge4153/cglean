@@ -5,6 +5,11 @@ defaultTargets = ["CGLean"]
 # unknown type, reporting a confusing downstream type error instead.
 [leanOptions]
 autoImplicit = false
+# Mathlib's style linters: lines of at most 100 characters, and `·` (not `.`)
+# for focusing dots. `weak.` because the options are defined in Mathlib, which
+# is not loaded when Lake reads this file.
+weak.linter.style.longLine = true
+weak.linter.style.cdot = true
 
 # `rev` must agree with lean-toolchain: Mathlib only supports the toolchain it
 # was built against.
