@@ -25,6 +25,7 @@
   <div><b>Drag a shape.</b> Release to let it merge back.</div>
   <label>split radius <input id="rad" type="range" min="0" max="4" step="0.05" value="2.0"> <output id="rad-v"></output></label>
   <label>ripple <input id="rip" type="range" min="0" max="8" step="0.1" value="4"> <output id="rip-v"></output></label>
+  <label><input id="reassign" type="checkbox" checked> reassign children on drop</label>
   <label><input id="pts" type="checkbox"> show control points</label>
   <label><input id="smooth" type="checkbox" checked> smooth colors</label>
   <label>merge time <input id="tau" type="range" min="0.1" max="4" step="0.1" value="2.2"> <output id="tau-v"></output></label>
@@ -67,6 +68,33 @@ const NC = NW * 3;                  // children per shape
 const parents = Array.from({ length: NW }, () => makePath(rng, 3, 0.05, 0.25));
 const P = new Float32Array(NW * 2), O = new Float32Array(MAX * NC * 4);
 const tmp = new Float32Array(2);
+// wave centres in Tangy units (view is +-4 high)
+function parentPositions(t, out) {
+  const ax = 3 * Math.max(innerWidth / innerHeight, 1);
+  parents.forEach((f, i) => f(t, out, i));
+  for (let i = 0; i < NW; i++) { out[2 * i] *= ax; out[2 * i + 1] *= 3; }
+}
+// Hungarian algorithm: min-cost perfect matching on an n x n cost matrix; returns row -> column.
+function assign(cost, n) {
+  const INF = 1e18, u = Array(n + 1).fill(0), v = Array(n + 1).fill(0), p = Array(n + 1).fill(0), way = Array(n + 1).fill(0);
+  for (let i = 1; i <= n; i++) {
+    p[0] = i; let j0 = 0; const minv = Array(n + 1).fill(INF), used = Array(n + 1).fill(false);
+    do {
+      used[j0] = true; const i0 = p[j0]; let delta = INF, j1 = 0;
+      for (let j = 1; j <= n; j++) if (!used[j]) {
+        const cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
+        if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+      }
+      for (let j = 0; j <= n; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+  }
+  const res = Array(n);
+  for (let j = 1; j <= n; j++) res[p[j] - 1] = j - 1;
+  return res;
+}
 const smootherstep = u => u * u * u * (u * (u * 6 - 15) + 10);
 
 /* ------------------------------------------------------------------ shapes
@@ -79,7 +107,7 @@ const shapes = [
   [-0.62,-0.22, 0.30, 0.30, 0.06], [ 0.00,-0.22, 0.30, 0.30, 0.30], [ 0.62,-0.22, 0.30, 0.30, 0.06],
   [-0.31,-0.72, 0.62, 0.17, 0.08], [ 0.60,-0.72, 0.30, 0.17, 0.17],
 ].map(([x, y, hw, hh, r]) => ({ x, y, hw, hh, r, s: 0, u: 0, g: [0, 0], held: false,
-  paths: null, tGrab: 0, p0: new Float32Array(NC * 3), base: new Float32Array(NC * 3), off: new Float32Array(NC * 3) }));
+  paths: null, tGrab: 0, tgt: Float32Array.from({ length: NC }, (_, k) => (k / 3) | 0), p0: new Float32Array(NC * 3), base: new Float32Array(NC * 3), off: new Float32Array(NC * 3) }));
 // Stagger the layout a bit so they read as pieces of one slab with thin gaps.
 shapes.forEach(sh => { sh.hw -= 0.012; sh.hh -= 0.012; sh.r = Math.min(sh.r, Math.min(sh.hw, sh.hh)); });
 
@@ -124,6 +152,12 @@ float waveHeight(vec2 x, vec2 c, float ph) {
   return max(RADIUS - d, 0.0) / RADIUS * (1.0 + cos(d / FREQ - ph)) / 2.0;
 }
 
+// child position (Tangy units). o.w = index of the parent this child is returning to.
+// s = 1: riding with its own parent i (plus drag and offset). s = 0: sitting on its target parent.
+vec2 childPos(vec4 o, int i, float s, vec2 gT) {
+  return mix(uP[int(o.w + 0.5)], uP[i] + gT + o.xy, s);
+}
+
 // Tangy's shader at world point w, with lift amount s and drag offset gT (Tangy units).
 vec3 texture3(vec2 w, float s, vec2 gT, int si) {
   vec2 x = w * TSCALE;
@@ -133,7 +167,7 @@ vec3 texture3(vec2 w, float s, vec2 gT, int si) {
       // each wave splits into 3 children; take the mean contribution.
       // at s = 0 all three coincide with the parent -> identical to the else branch.
       float a = 0.;
-      for (int j = 0; j < 3; j++) { vec4 o = uO[si * NW * 3 + i * 3 + j]; a += waveHeight(x, uP[i] + s * (gT + o.xy), s * o.z); }
+      for (int j = 0; j < 3; j++) { vec4 o = uO[si * NW * 3 + i * 3 + j]; a += waveHeight(x, childPos(o, i, s, gT), s * o.z); }
       h += a / 3.;
     } else {
       h += waveHeight(x, uP[i], 0.0);
@@ -178,7 +212,7 @@ void main() {
         if (s < 1e-3) continue;
         for (int j = 0; j < 3; j++) {
           vec4 o = uO[k * NW * 3 + i * 3 + j];
-          vec2 c = (uP[i] + s * (uB[k].zw * TSCALE + o.xy)) / TSCALE;
+          vec2 c = childPos(o, i, s, uB[k].zw * TSCALE) / TSCALE;
           col = mix(col, hue, s * (1.0 - smoothstep(0.012 - px, 0.012 + px, length(x - c))));
         }
       }
@@ -231,8 +265,12 @@ function grab(sh, t) {
   // which is 0 if fully merged (the picture is unchanged at pick-up) or the partly-merged
   // displacement if re-grabbed mid-merge. Then s jumps to 1 and they continue on NEW random paths.
   for (let k = 0; k < NC; k++) {
-    sh.base[3 * k]     = sh.s * (sh.g[0] * 4 + sh.off[3 * k]);      // 4 = TSCALE (world -> Tangy units)
-    sh.base[3 * k + 1] = sh.s * (sh.g[1] * 4 + sh.off[3 * k + 1]);
+    const i = (k / 3) | 0, tg = sh.tgt[k];                             // 4 = TSCALE (world -> Tangy units)
+    const ox = P[2 * i] + sh.g[0] * 4 + sh.off[3 * k], oy = P[2 * i + 1] + sh.g[1] * 4 + sh.off[3 * k + 1];
+    const cx = P[2 * tg] + sh.s * (ox - P[2 * tg]),     cy = P[2 * tg + 1] + sh.s * (oy - P[2 * tg + 1]);
+    sh.base[3 * k]     = cx - P[2 * i];                              // current position relative to own parent
+    sh.base[3 * k + 1] = cy - P[2 * i + 1];
+    sh.tgt[k] = i;
     sh.base[3 * k + 2] = sh.s * sh.off[3 * k + 2];
   }
   sh.g[0] = sh.g[1] = 0;
@@ -266,7 +304,26 @@ canvas.addEventListener('pointermove', e => {
   held.g[0] += dx; held.g[1] += dy;   // control points ride along (scaled by s in the shader)
   last = [wx, wy];
 });
-const release = () => { if (held) held.held = false; held = null; canvas.classList.remove('dragging'); };
+const reassignEl = document.getElementById('reassign');
+function release() {
+  const sh = held;
+  if (sh) {
+    sh.held = false;
+    if (reassignEl.checked && sh.paths) {
+      // Where will the parents be when the merge finishes? (paths are functions of time)
+      const Pend = new Float32Array(NW * 2);
+      parentPositions(performance.now() / 1000 + parseFloat(tauEl.value), Pend);
+      // each parent offers 3 slots; min-cost matching of the 15 children (current positions) to the 15 slots
+      const cost = Array.from({ length: NC }, (_, k) => {
+        const i = (k / 3) | 0;
+        const x = P[2 * i] + sh.g[0] * 4 + sh.off[3 * k], y = P[2 * i + 1] + sh.g[1] * 4 + sh.off[3 * k + 1];
+        return Array.from({ length: NC }, (_, slot) => Math.hypot(x - Pend[2 * ((slot / 3) | 0)], y - Pend[2 * ((slot / 3) | 0) + 1]));
+      });
+      assign(cost, NC).forEach((slot, k) => { sh.tgt[k] = (slot / 3) | 0; });
+    }
+  }
+  held = null; canvas.classList.remove('dragging');
+}
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 
@@ -278,8 +335,7 @@ function frame(now) {
   const tau = parseFloat(tauEl.value), radius = parseFloat(radEl.value), ripple = parseFloat(ripEl.value);
 
   // wave centres in Tangy units (view is +-4 high): parents roam the view, children are offsets
-  parents.forEach((f, i) => f(t, P, i));
-  for (let i = 0; i < NW; i++) { P[2 * i] *= 3 * Math.max(aspect, 1); P[2 * i + 1] *= 3; }
+  parentPositions(t, P);
 
   // s = 1 the instant a shape is grabbed (children start on top of their parents, so nothing
   // visibly changes). Only the drop needs a transition: u falls linearly to 0 over `tau` seconds
@@ -301,7 +357,7 @@ function frame(now) {
         s.paths[NC + k](t, tmp, 0);
         s.off[3 * k + 2] = s.base[3 * k + 2] + a * (tmp[0] - s.p0[3 * k + 2]) * ripple;
         const o = (i * NC + k) * 4;
-        O[o] = s.off[3 * k]; O[o + 1] = s.off[3 * k + 1]; O[o + 2] = s.off[3 * k + 2]; O[o + 3] = 0;
+        O[o] = s.off[3 * k]; O[o + 1] = s.off[3 * k + 1]; O[o + 2] = s.off[3 * k + 2]; O[o + 3] = s.tgt[k];
       }
     } else O.fill(0, i * NC * 4, (i + 1) * NC * 4);
   });
