@@ -3,7 +3,7 @@ CGLean in the browser
 
 An experiment in running CGLean's Lean code in a web page, compiled to
 WebAssembly. Currently a drag-and-drop test: a point dragged with the mouse,
-kept out of a triangle, with exact coordinates in CGLean's number type
+kept out of some overlapping convex polygons, with exact coordinates in CGLean's number type
 `Filtered ℚ[√2][√3]` (`CGLeanWeb/Drag.lean`).
 
 
