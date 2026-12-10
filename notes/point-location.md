@@ -56,8 +56,16 @@ to verify, so it is deferred. Instead:
 - **Region.** A list of convex pieces. Its location is `union_spec` folded over
   the pieces, so the union law holds by definition, and `union` is list append.
 - **Closest point.**
-  - The candidates are `p` itself and the closest point on each edge of each
-    piece.
+  - The candidates are:
+    - `p` itself;
+    - the closest point on each edge of each piece;
+    - each vertex;
+    - each point where two edges cross.
+
+    The last two matter where pieces overlap. In the L-shape
+    `[0,2]×[0,1] ∪ [0,1]×[0,2]`, the nearest point to `(0.9, 0.9)` that is not
+    inside is the notch corner `(1, 1)`, where two edges cross. Each edge's own
+    closest point is inside the other piece.
   - Keep the candidates that are not `Inside` any piece, and return the nearest
     by squared distance.
   - The closest point on segment `ab` is `a + t(b − a)`, with
@@ -94,7 +102,10 @@ arrangements. The names are still open.
   value argument for affine functions over an ordered field, with no polygon
   Jordan theorem needed.
 - **Union.** With `union_spec`, the closest point lies on some piece's boundary
-  and is not inside any piece, so it is among the candidates.
+  and is not inside any piece. So it lies on the part of an edge that is not
+  inside the other pieces. Within that part, the nearest point is either that
+  edge's closest point, or an end of the part: a vertex, or a crossing with
+  another piece's edge. Either way, it is among the candidates.
 - **External meaning.** Relating a convex piece to Mathlib's `convexHull` and
   `interior` is the referee for the internal spec. It comes later, as the
   Arrangements chapter's TODO describes.
@@ -187,8 +198,10 @@ accepted for now. Sliding along the boundary would need a different spec.
      - it locates the cursor by the three edge orientations;
      - it finds the closest point by clamped projection onto each edge.
 
-     What remains is to replace that code with the library's convex polygon
-     and lazy union, and to add more obstacles.
+     The library's convex polygon and lazy union (#43) are simple but too slow
+     for the live page, which checks every candidate on every move. So the demo
+     keeps its triangle until the fast version (milestone 4) lands, and then
+     moves to the library with several obstacles.
    - Proofs come after, asking Mike first about the ones he wants to write.
 3. **Dragged convex polygon.**
    - Convex hull (Jarvis march; the Convex Hull chapter) and Minkowski
