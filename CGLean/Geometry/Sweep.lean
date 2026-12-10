@@ -33,6 +33,11 @@ edges become neighbours in the status, a crossing between them is queued as an
 event. Touching edges need no such check: where one edge touches another, it
 has a vertex, which is an event already.
 
+Every event that is not inside the union stays a vertex, even where the boundary
+goes straight through it: a vertex of one piece on an edge of another, or an
+end of a collinear overlap. Edges are cut there rather than merged back
+together. This is deliberate; how to specify it is still open.
+
 Nothing here is proved yet; the test in `tests/SweepTest.lean` compares the
 result with the lazy union.
 -/
