@@ -64,11 +64,10 @@ def showPiece (P : ConvexPolygon ℚ) : String := s!"[{", ".intercalate (P.verti
 /-- The problems with `r` as an arrangement of `u`, if any. -/
 def problems (u : ConvexUnion ℚ) (r : Arrangement ℚ) : List String := Id.run do
   let mut out := []
-  let vs := r.edges.map (·.1)
-  for (s, es) in r.edges do
+  for (s, es) in r.edges.toList do
     for e in es do
       unless e.target < s do out := s!"edge {showPt s} → {showPt e.target} goes right" :: out
-      unless vs.contains e.target do out := s!"target {showPt e.target} isn't a vertex" :: out
+      unless r.edges.contains e.target do out := s!"target {showPt e.target} isn't a vertex" :: out
       let m := pt ((s.x + e.target.x) / 2) ((s.y + e.target.y) / 2)
       unless u.locate m == .boundary do
         out := s!"edge {showPt s} → {showPt e.target} isn't on the boundary" :: out

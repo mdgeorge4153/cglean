@@ -11,14 +11,19 @@ public import CGLean.Geometry.ConvexPolygon
 outside. It overlays all the pieces' edges with a sweep line, splitting edges
 where they cross or overlap, and then drops what lies inside the union.
 
+The status is a list. Its order, which edge is higher at the sweep line,
+changes as the line moves, so it isn't a fixed comparison that `Std.TreeMap`
+could use.
+
 The sweep goes from right to left, the largest point first in the
 lexicographic order of `Point`, and an edge is stored at its larger endpoint,
 its source. The state is
-- `events`: the points still to visit, largest first, each with the edges
-  known to leave it;
+- `events`: the points still to visit, each with the edges known to leave it,
+  in a map so that the largest is found quickly;
 - `status`: the edges crossing the sweep line, from top to bottom, each with
   the point it leaves from;
-- `output`: the finished edges, to the right of the sweep line.
+- `output`: the finished edges, to the right of the sweep line, in a map from
+  their sources.
 
 At each event `p`, the edges of the status that pass through `p` are cut
 there. Their pieces to the right of `p` are finished; their pieces to the left
@@ -59,21 +64,19 @@ def combine (p : Point k) (es : List (Edge k)) :
       let rest := (g.filter fun e => e.target < near).map fun e => (near, e)
       (edge :: out, rest ++ extras)
 
-/-- Adds the edges `es` leaving `p` to the events, which are sorted largest
-first. -/
-def insertEvent (p : Point k) (es : List (Edge k)) :
-    List (Point k × List (Edge k)) → List (Point k × List (Edge k))
-  | [] => [(p, es)]
-  | (q, fs) :: rest =>
-    match compare p q with
-    | .gt => (p, es) :: (q, fs) :: rest
-    | .eq => (q, fs ++ es) :: rest
-    | .lt => (q, fs) :: insertEvent p es rest
+/-- Points, each with a list of edges leaving it. -/
+abbrev EdgeMap (k : Type) [LinearOrder k] := Std.TreeMap (Point k) (List (Edge k))
 
-structure State (k : Type) where
-  events   : List (Point k × List (Edge k))
+/-- Adds the edges `es` to those leaving `p`, adding `p` if it is new. -/
+def EdgeMap.add (m : EdgeMap k) (p : Point k) (es : List (Edge k)) : EdgeMap k :=
+  m.alter p fun fs => some (fs.getD [] ++ es)
+
+structure State (k : Type) [LinearOrder k] where
+  -- visited largest first
+  events   : EdgeMap k
   status   : List (Point k × Edge k)
-  output   : List (Point k × Edge k)
+  -- the finished edges, at their sources
+  output   : EdgeMap k
   -- the events visited, smallest first
   vertices : List (Point k)
 
@@ -87,38 +90,38 @@ def step (st : State k) (p : Point k) (own : List (Edge k)) : State k :=
   -- an edge `s → t` of the status is above `p` if `p` is to its left
   let (above, rest) := st.status.span fun (s, e) => orientation s e.target p == .ccw
   let (through, below) := rest.span fun (s, e) => orientation s e.target p == .collinear
-  let finished := through.map fun (s, e) => (s, { e with target := p })
   let continuing := (through.filter fun (_, e) => e.target < p).map Prod.snd
   let (out, extras) := combine p (sortEdges p (own ++ continuing))
-  let events := extras.foldl (fun ev (q, e) => insertEvent q [e] ev) st.events
+  let events := extras.foldl (fun ev (q, e) => ev.add q [e]) st.events
   let outgoing := out.map (p, ·)
   let neighbours :=
     if outgoing.isEmpty then [(above.getLast?, below.head?)]
     else [(above.getLast?, outgoing.head?), (outgoing.getLast?, below.head?)]
   let events := neighbours.foldl (init := events) fun ev (a, b) =>
     match crossingOf a b with
-    | some x => insertEvent x [] ev
+    | some x => ev.add x []
     | none => ev
-  { events, status := above ++ outgoing ++ below, output := finished ++ st.output,
-    vertices := p :: st.vertices }
+  let output := through.foldl (init := st.output) fun out (s, e) =>
+    out.add s [{ e with target := p }]
+  { events, status := above ++ outgoing ++ below, output, vertices := p :: st.vertices }
 
 /-- Visits events until there are none left, or `fuel` runs out. -/
 def run : Nat → State k → State k
   | 0, st => st
   | n + 1, st =>
-    match st.events with
-    | [] => st
-    | (p, own) :: rest => run n (step { st with events := rest } p own)
+    match st.events.maxEntry? with
+    | none => st
+    | some (p, own) => run n (step { st with events := st.events.erase p } p own)
 
 /-- The events a union of convex polygons starts with: each vertex, with each
 polygon edge stored at its larger endpoint. Polygons are counterclockwise, so
 their insides are to the left of each edge as it is traversed. -/
-def initialEvents (u : ConvexUnion k) : List (Point k × List (Edge k)) :=
+def initialEvents (u : ConvexUnion k) : EdgeMap k :=
   let vertices := u.pieces.flatMap (·.vertices)
-  let events := vertices.foldl (fun ev v => insertEvent v [] ev) []
+  let events := vertices.foldl (fun ev v => ev.add v []) ∅
   u.edges.foldl (init := events) fun ev (a, b) =>
-    if b < a then insertEvent a [⟨b, true, false⟩] ev
-    else insertEvent b [⟨a, false, true⟩] ev
+    if b < a then ev.add a [⟨b, true, false⟩]
+    else ev.add b [⟨a, false, true⟩]
 
 end Sweep
 
@@ -128,8 +131,8 @@ combined. -/
 def ConvexUnion.overlay (u : ConvexUnion k) : Sweep.State k :=
   let events := Sweep.initialEvents u
   -- every event is a vertex or a crossing of two edges
-  let fuel := events.length + u.edges.length * u.edges.length + 1
-  Sweep.run fuel ⟨events, [], [], []⟩
+  let fuel := events.size + u.edges.length * u.edges.length + 1
+  Sweep.run fuel ⟨events, [], ∅, []⟩
 
 /-- The arrangement of the boundary of `u`: the overlay, without the vertices
 and edges inside `u`. -/
@@ -137,10 +140,8 @@ def ConvexUnion.toArrangement (u : ConvexUnion k) : Arrangement k :=
   let st := u.overlay
   let notInside (p : Point k) := u.locate p != .inside
   let mid (s t : Point k) : Point k := toLex ((s.x + t.x) / 2, (s.y + t.y) / 2)
-  let edgesAt (v : Point k) := Sweep.sortEdges v <|
-    (st.output.filter fun (s, _) => s == v).map Prod.snd
-  ⟨(st.vertices.filter notInside).map fun v =>
-    (v, (edgesAt v).filter fun e => notInside (mid v e.target))⟩
+  ⟨.ofList <| (st.vertices.filter notInside).map fun v =>
+    (v, (Sweep.sortEdges v (st.output.getD v [])).filter fun e => notInside (mid v e.target))⟩
 
 end CGLean
 
@@ -153,9 +154,9 @@ by an infinitesimal shear, as the lexicographic order is, passes through no
 vertex but `p`; so an edge counts when its endpoints are on either side of `p`
 in that order, and `p` is above it. -/
 def Arrangement.locate (r : Arrangement k) (p : Point k) : Location :=
-  let spanning := r.edges.flatMap fun (s, es) =>
+  let spanning := r.edges.toList.flatMap fun (s, es) =>
     (es.filter fun e => e.target < p && p < s).map (s, ·)
-  if r.edges.any (·.1 == p) ||
+  if r.edges.contains p ||
       spanning.any fun (s, e) => orientation s e.target p == .collinear then .boundary
   else
     let crossed := spanning.filter fun (s, e) =>
