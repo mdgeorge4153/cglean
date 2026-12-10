@@ -8,7 +8,7 @@ public inductive Location where
   | inside
   | boundary
   | outside
-deriving Repr
+deriving Repr, DecidableEq
 
 /--
 A region (r : ρ) represents a region of a plane (with π-typed points) that is
