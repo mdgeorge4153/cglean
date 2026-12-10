@@ -198,8 +198,10 @@ accepted for now. Sliding along the boundary would need a different spec.
      - it locates the cursor by the three edge orientations;
      - it finds the closest point by clamped projection onto each edge.
 
-     What remains is to replace that code with the library's convex polygon
-     and lazy union, and to add more obstacles.
+     The library's convex polygon and lazy union (#43) are simple but too slow
+     for the live page, which checks every candidate on every move. So the demo
+     keeps its triangle until the fast version (milestone 4) lands, and then
+     moves to the library with several obstacles.
    - Proofs come after, asking Mike first about the ones he wants to write.
 3. **Dragged convex polygon.**
    - Convex hull (Jarvis march; the Convex Hull chapter) and Minkowski
