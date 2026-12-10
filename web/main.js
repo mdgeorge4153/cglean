@@ -1,6 +1,7 @@
 // Forwards pointer events to Lean and displays the SVG that Lean renders.
-// After each drag, replays it in exact and in filtered arithmetic, and shows
-// how long each took.
+// After each drag, replays it in filtered arithmetic, and in exact arithmetic
+// too if the checkbox says so, and shows how long each took. Exact replays are
+// slow enough to freeze the page for a few seconds after a long drag.
 import createModule from './dist/cglean.mjs';
 
 const M = await createModule();
@@ -15,6 +16,7 @@ const replay    = M.cwrap('cglean_js_replay', 'string', ['number']);
 
 const svg = document.getElementById('canvas');
 const results = document.getElementById('results');
+const withExact = document.getElementById('exact');
 
 // Converts a pointer event's screen position to SVG user units.
 function svgPoint(e) {
@@ -38,19 +40,23 @@ function timeReplay(exact) {
 function compare() {
   const events = traceSize();
   if (events === 0) return;   // the press missed the dot
-  const end = { exact: replay(1), filtered: replay(0) };   // also warms up
+  const exact = withExact.checked;
+  const end = { filtered: replay(0) };   // also warms up
+  if (exact) end.exact = replay(1);
   // Alternating rounds, keeping each one's best, to even out noise.
   const best = { exact: Infinity, filtered: Infinity };
   for (let r = 0; r < 3; r++) {
-    best.exact = Math.min(best.exact, timeReplay(1));
+    if (exact) best.exact = Math.min(best.exact, timeReplay(1));
     best.filtered = Math.min(best.filtered, timeReplay(0));
   }
   const us = ms => (1000 * ms / events).toFixed(1).padStart(7);
-  results.textContent =
-    `Last drag, ${events} events, replayed:\n` +
-    `  exact    ${us(best.exact)} µs per event\n` +
-    `  filtered ${us(best.filtered)} µs per event  (${(best.filtered / best.exact).toFixed(2)}×)\n` +
-    (end.exact === end.filtered ? '' : `DISAGREE: exact ${end.exact}, filtered ${end.filtered}\n`);
+  results.textContent = exact
+    ? `Last drag, ${events} events, replayed:\n` +
+      `  exact    ${us(best.exact)} µs per event\n` +
+      `  filtered ${us(best.filtered)} µs per event  (${(best.filtered / best.exact).toFixed(2)}×)\n` +
+      (end.exact === end.filtered ? '' : `DISAGREE: exact ${end.exact}, filtered ${end.filtered}\n`)
+    : `Last drag, ${events} events, replayed:\n` +
+      `  filtered ${us(best.filtered)} µs per event\n`;
 }
 
 function release() {
