@@ -15,6 +15,7 @@ public import CGLean.Geometry.Orientation
 public import CGLean.Geometry.Segment
 public import CGLean.Geometry.ConvexPolygon
 public import CGLean.Geometry.Sweep
+public import CGLean.Geometry.Obstacles
 public import CGLean.Geometry.Arrangement
 public import CGLean.Render.Region
 public import CGLean.Render.Utils

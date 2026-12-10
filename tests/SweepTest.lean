@@ -1,6 +1,6 @@
 module
 
-import CGLean.Geometry.Sweep
+import CGLean.Geometry.Obstacles
 import Mathlib.Algebra.Order.Field.Rat
 
 /-!
@@ -9,7 +9,9 @@ Tests `ConvexUnion.toArrangement` against the lazy union it is computed from.
 Each case is a few random convex pieces (triangles and axis-aligned rectangles)
 with small integer coordinates, so that shared vertices, collinear and vertical
 edges, and edges through vertices are common. The arrangement and the union must
-agree on the location of every point of a half-integer grid; the arrangement's
+agree on the location of every point of a quarter-integer grid, and so must
+the slabs of `Obstacles`; its nearest point not inside must be as near as the
+lazy union's; the arrangement's
 vertices and edges must lie on the union's boundary; and its edges must go from
 larger to smaller points, between vertices.
 
@@ -72,13 +74,21 @@ def problems (u : ConvexUnion ℚ) (r : Arrangement ℚ) : List String := Id.run
       unless u.locate m == .boundary do
         out := s!"edge {showPt s} → {showPt e.target} isn't on the boundary" :: out
     unless u.locate s == .boundary do out := s!"vertex {showPt s} isn't on the boundary" :: out
-  for i in List.range 15 do
-    for j in List.range 15 do
-      let p := pt ((i : ℚ) / 2 - 1/2) ((j : ℚ) / 2 - 1/2)
+  let o := Obstacles.ofUnion u
+  for i in List.range 29 do
+    for j in List.range 29 do
+      let p := pt ((i : ℚ) / 4 - 1/2) ((j : ℚ) / 4 - 1/2)
       let want := u.locate p
       let got := r.locate p
       if want != got then
         out := s!"at {showPt p}: union says {repr want}, arrangement {repr got}" :: out
+      let got := o.locate p
+      if want != got then
+        out := s!"at {showPt p}: union says {repr want}, slabs {repr got}" :: out
+      let q := o.closestNotInside p
+      let q' := u.closestNotInside p
+      if u.locate q == .inside || Point.dist2 q p != Point.dist2 q' p then
+        out := s!"from {showPt p}: nearest is {showPt q'}, obstacles say {showPt q}" :: out
   return out.reverse
 
 public def main (args : List String) : IO UInt32 := do
