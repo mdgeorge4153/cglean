@@ -6,12 +6,15 @@ public import CGLean.Geometry.Point2D
 
 
 
-variable (k : Type) [CommRing k] [LinearOrder k] [IsStrictOrderedRing k]
+variable (k : Type)
 
+/-- An edge, stored under its source, the larger of its endpoints. The flags
+say which sides of it are inside the region, facing from the source towards
+the target. -/
 public structure Edge : Type where
   target   : Point k
-  left_in  : Bool -- is the right side of the line "inside" the region?
-  right_in : Bool -- is the left side of the edge "inside" the region?
+  left_in  : Bool -- is the left side of the edge "inside" the region?
+  right_in : Bool -- is the right side of the edge "inside" the region?
 
 /--
 A region is stored as a map; each vertex in the boundary of the region has a
@@ -35,6 +38,8 @@ public def Arrangement.segments (r : Arrangement k) : List (Point k × Point k) 
 
 public def Arrangement.vertices (r : Arrangement k) : List (Point k) :=
   List.map Prod.fst r.edges
+
+variable [CommRing k] [LinearOrder k] [IsStrictOrderedRing k]
 
 public instance: HAdd (Arrangement k) (Point k) (Arrangement k) where
   hAdd r offset := {

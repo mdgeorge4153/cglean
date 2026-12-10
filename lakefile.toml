@@ -51,3 +51,9 @@ name = "CGLeanWeb"
 [[lean_exe]]
 name = "demo-bench"
 root = "CGLeanWeb.Bench"
+
+# Tests the sweep-line union against the lazy union; see tests/SweepTest.lean.
+[[lean_exe]]
+name = "sweep-test"
+srcDir = "tests"
+root = "SweepTest"
