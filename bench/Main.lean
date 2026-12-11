@@ -95,20 +95,20 @@ def onLine (src : Array (R × R)) (m s : Nat) : Array (R × R) := Id.run do
   return out
 end
 
-unsafe def rangeOfImpl (x : F) : LeanCert.Core.IntervalDyadic := (Quot.unquot x).range
+unsafe def rangeOfImpl (x : F) : CGLean.FloatInterval := (Quot.unquot x).range
 
 /-- The interval of the representative. Not a function of the value, since equal
 values can carry different intervals, hence `implemented_by`; used only to
 report how the filter did. -/
 @[implemented_by rangeOfImpl]
-opaque rangeOf : F → LeanCert.Core.IntervalDyadic
+opaque rangeOf : F → CGLean.FloatInterval
 
 /-- Fallbacks, and mean log₂ width of the orientation intervals. -/
 def diag (pts : Array (F × F)) (triples : Array (Nat × Nat × Nat)) : Nat × Float :=
   let (fb, w) := triples.foldl (fun (fb, w) (i, j, k) =>
     let r := rangeOf (orient pts[i]! pts[j]! pts[k]!)
-    let fb := if compare? r (ofInt 0) == none then fb + 1 else fb
-    let width := Floatable.toFloat (r.hi.toRat - r.lo.toRat)
+    let fb := if CGLean.FloatInterval.compare? r (.ofFloat 0) == none then fb + 1 else fb
+    let width := r.hi - r.lo
     (fb, w + (if width == 0 then -200 else Float.log2 width))) (0, 0)
   (fb, w / triples.size.toFloat)
 
@@ -118,7 +118,7 @@ def main (args : List String) : IO Unit := do
   let pts := randPts 300 seed
   let toF (p : L × L) : F × F := (Filtered.ofValue p.1, Filtered.ofValue p.2)
   let fpts := pts.map toF
-  let chk := fpts.foldl (fun acc (x, _) => acc + (rangeOf x).lo.mantissa.natAbs % 2) 0
+  let chk := fpts.foldl (fun acc (x, _) => acc + ((rangeOf x).lo.toBits % 2).toNat) 0
   IO.println s!"(forced {chk})"
   let t0 := randTriples n 300 7
   let t1 := randTriples n 300 8
