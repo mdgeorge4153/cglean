@@ -1,6 +1,7 @@
 import Mathlib.Data.Rat.Sqrt
 import CGLean.Data.AdjoinSqrt.Filtered
 import CGLean.Data.Interval
+import CGLean.Data.FloatInterval
 
 /-!
 # The number type `Filtered ℚ[√2][√3]`
@@ -16,8 +17,9 @@ open AdjoinSqrt
 
 /-! ## `ℚ` -/
 
-/-- Approximate by dyadic intervals; the tower above inherits this. -/
-instance : ApproxStrategy ℚ LeanCert.Core.IntervalDyadic := .ratInterval
+/-- Approximate by float intervals; the tower above inherits this.
+EXPERIMENT: the dyadic intervals are `.ratInterval` into `IntervalDyadic`. -/
+instance : ApproxStrategy ℚ FloatInterval := .ratFloat
 
 /-- Whether `q` is a square in `ℚ` is decided by `Rat.sqrt`. -/
 theorem nonsquare_of_sqrt {q : ℚ} (h : Rat.sqrt q * Rat.sqrt q ≠ q) : ∀ x : ℚ, x * x ≠ q :=
