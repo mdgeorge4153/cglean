@@ -24,7 +24,7 @@ Nothing here is proved yet; see `notes/point-location.md`.
 
 namespace CGLean
 
-variable {k : Type} [Field k] [LinearOrder k]
+variable {k : Type} [Field k] [LinearOrder k] [OrientationOps (Point k)]
 
 /-! ## Convex polygons -/
 

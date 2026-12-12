@@ -46,7 +46,7 @@ result with the lazy union.
 
 namespace CGLean
 
-variable {k : Type} [Field k] [LinearOrder k]
+variable {k : Type} [Field k] [LinearOrder k] [OrientationOps (Point k)]
 
 namespace Sweep
 
@@ -150,7 +150,7 @@ def ConvexUnion.toArrangement (u : ConvexUnion k) : Arrangement k :=
 
 end CGLean
 
-variable {k : Type} [Field k] [LinearOrder k]
+variable {k : Type} [Field k] [LinearOrder k] [CGLean.OrientationOps (Point k)]
 
 open CGLean in
 /-- Where `p` is, by counting the edges crossed by a ray straight down from it.

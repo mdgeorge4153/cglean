@@ -30,7 +30,7 @@ compares the queries with the lazy union's.
 
 namespace CGLean
 
-variable {k : Type} [Field k] [LinearOrder k]
+variable {k : Type} [Field k] [LinearOrder k] [OrientationOps (Point k)]
 
 /-- The least `i` in `[lo, hi)` for which `f i` holds, or `hi` if there is none.
 `f` must be false and then true. -/
