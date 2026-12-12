@@ -1,5 +1,6 @@
 import CGLean.App.NumberType
 import CGLean.Geometry.Obstacles
+import CGLean.Data.FilteredOrientation
 
 /-!
 # Building and querying obstacles
@@ -76,7 +77,7 @@ def timeIt {α : Type} (rounds : ℕ) (f : Unit → IO α) : IO (Float × α) :=
   | none => return (0, ← f ())
 
 section
-variable {R : Type} [Field R] [LinearOrder R]
+variable {R : Type} [Field R] [LinearOrder R] [orient : OrientationOps (Point R)]
 
 /-- Times building the obstacles and querying them, and returns the answers in
 `L`, to compare across number types. -/
@@ -107,6 +108,10 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"{name}: {pieces.length} pieces"
     let e ← run "exact   " rounds id (scene sqrt2L sqrt3L pieces) qsL
     let f ← run "filtered" rounds Filtered.get (scene sqrt2F sqrt3F pieces) qsF
-    unless e == f do
+    -- the generic orientation, built from `Filtered` arithmetic, instead of the
+    -- default `filteredOrientation`
+    let g ← run (orient := instOrientationOpsPoint) "filtered, generic orientation" rounds
+      Filtered.get (scene sqrt2F sqrt3F pieces) qsF
+    unless e == f && e == g do
       IO.println "  DISAGREE"; ok := false
   return if ok then 0 else 1

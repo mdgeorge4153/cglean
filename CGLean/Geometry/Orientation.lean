@@ -43,7 +43,7 @@ section Ops
 variable [LinearOrder k]
 
 /-- The orientation of `p q r` is the sign of `det p q r`. -/
-instance : OrientationOps (Point k) where
+instance instOrientationOpsPoint : OrientationOps (Point k) where
   orientation p q r := .ofSign (sign (det p q r))
 
 theorem orientation_eq_sign_det (p q r : Point k) :
