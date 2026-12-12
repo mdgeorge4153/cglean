@@ -103,13 +103,10 @@ end Ops
 @[expose] public def IsNonneg [LE R] [Mul R] [Zero R] [Add R] [Sub R] (x : AdjoinSqrt R n) : Prop :=
   (0 ≤ x.a₁ ∧ 0 ≤ norm x) ∨ (0 ≤ x.aₙ ∧ norm x ≤ 0)
 
--- TODO: efficient comparison. Reinstate `cmpZero`, prove
--- `cmpZero x = .lt ↔ ¬ IsNonneg x` and `cmpZero x = .eq ↔ x = 0`, and override
--- `compare` (and decidability) in `instLinearOrder` with it. The earlier
--- proofs (`cmpZero_spec`, `lt_iff_cmpZero`, the hand-built instance) are in ee3b01f.
-/-
-/-- We compare with zero using a faster technique that avoids computing the norm sometimes -/
-public def cmpZero [Ord R] [Zero R] [Mul R] (x : AdjoinSqrt R n) : Ordering :=
+/-- Compares `x` with `0`. It looks at the signs of the parts first; only when
+they differ does it compare squares, so it computes at most one product of each
+part with itself, and makes no comparison when a part is zero. -/
+@[expose] public def cmpZero [Ord R] [Zero R] [Mul R] (x : AdjoinSqrt R n) : Ordering :=
   match compare x.a₁ 0, compare x.aₙ 0 with
   | .eq, o => o
   | o, .eq => o
@@ -117,7 +114,6 @@ public def cmpZero [Ord R] [Zero R] [Mul R] (x : AdjoinSqrt R n) : Ordering :=
   | .lt, .lt => .lt
   | .gt, .lt => compare (x.a₁ * x.a₁) (n * x.aₙ * x.aₙ)
   | .lt, .gt => compare (n * x.aₙ * x.aₙ) (x.a₁ * x.a₁)
--/
 
 /- ----------------------------------------------------------------------------/
 /-! ## Theory -/
@@ -412,6 +408,77 @@ public instance instIsStrictOrderedRing : IsStrictOrderedRing (AdjoinSqrt R n) :
 /-- `IsNonneg` and `≤` are compatible -/
 public lemma nonneg_iff (x : AdjoinSqrt R n) : 0 ≤ x ↔ IsNonneg x := by
   show IsNonneg (x - 0) ↔ _; rw [sub_zero]
+
+/-! ### Comparing by `cmpZero`
+
+`instLinearOrder` decides `≤` by the cone: `IsNonneg (b - a)`, which computes
+the norm of `b - a`, comparing in `R` (where, for a tower, the same happens a
+level down). Its `compare` and `<` each take two such tests. `instLinearOrderCmp`
+is the same order, with the same `≤`, but decides it, `<`, `=` and `compare` by
+one call to `cmpZero` each. It is the default; `instLinearOrder` stays available,
+to be passed explicitly, for instance to time the difference. -/
+
+public theorem cmpZero_spec (x : AdjoinSqrt R n) :
+    (cmpZero x = .lt ↔ ¬ IsNonneg x) ∧ (cmpZero x = .eq ↔ x = 0) := by
+  have hn : 0 < n := pos.out
+  have hzero : norm x = 0 → x = 0 := eq_zero_of_norm_eq_zero
+  have hx0 : x = 0 ↔ x.a₁ = 0 ∧ x.aₙ = 0 := AdjoinSqrt.ext_iff
+  have sq := mul_self_nonneg x.a₁
+  have sqn : 0 ≤ n * x.aₙ * x.aₙ := by rw [mul_assoc]; exact mul_nonneg hn.le (mul_self_nonneg _)
+  have sqpos : x.aₙ ≠ 0 → 0 < n * x.aₙ * x.aₙ := fun h => by
+    rw [mul_assoc]; exact mul_pos hn (mul_self_pos.mpr h)
+  unfold cmpZero IsNonneg
+  simp only [norm, hx0] at hzero ⊢
+  rcases lt_trichotomy x.a₁ 0 with h1 | h1 | h1 <;>
+    rcases lt_trichotomy x.aₙ 0 with h2 | h2 | h2 <;>
+    simp only [compare_lt_iff_lt.mpr, compare_eq_iff_eq.mpr, compare_gt_iff_gt.mpr, h1, h2]
+  all_goals simp only [compare_lt_iff_lt, compare_eq_iff_eq, reduceCtorEq, true_iff, false_iff,
+    not_or, not_and, not_le, and_true, true_and, le_refl, mul_zero]
+  -- Nine cases on the signs of `a₁` and `aₙ`. When they agree, or one is zero,
+  -- the answer is immediate; when they differ, `norm x` decides.
+  all_goals aesop (add unsafe 50% (by linarith), unsafe 30% (by nlinarith), unsafe apply sqpos)
+
+public theorem cmpZero_eq_lt_iff (x : AdjoinSqrt R n) : cmpZero x = .lt ↔ ¬ IsNonneg x :=
+  (cmpZero_spec x).1
+
+public theorem cmpZero_eq_eq_iff (x : AdjoinSqrt R n) : cmpZero x = .eq ↔ x = 0 :=
+  (cmpZero_spec x).2
+
+public theorem le_iff_cmpZero {a b : AdjoinSqrt R n} : a ≤ b ↔ cmpZero (b - a) ≠ .lt := by
+  rw [ne_eq, cmpZero_eq_lt_iff, not_not]; rfl
+
+public theorem lt_iff_cmpZero {a b : AdjoinSqrt R n} : a < b ↔ cmpZero (a - b) = .lt := by
+  rw [lt_iff_le_not_ge, le_iff_cmpZero, le_iff_cmpZero, ne_eq, not_not, cmpZero_eq_lt_iff,
+    cmpZero_eq_lt_iff]
+  refine ⟨fun h => h.2, fun h => ⟨fun h' => ?_, h⟩⟩
+  have := (nonneg_or_neg_nonneg (a - b)).resolve_left h
+  rw [neg_sub] at this
+  exact h' this
+
+/-- The order of `instLinearOrder`, compared by `cmpZero`. -/
+public instance (priority := high) instLinearOrderCmp : LinearOrder (AdjoinSqrt R n) where
+  __ := instLinearOrder
+  toDecidableLE a b := decidable_of_iff _ le_iff_cmpZero.symm
+  toDecidableLT a b := decidable_of_iff _ lt_iff_cmpZero.symm
+  toDecidableEq a b := decidable_of_iff (a.a₁ = b.a₁ ∧ a.aₙ = b.aₙ) AdjoinSqrt.ext_iff.symm
+  min a b := if cmpZero (b - a) ≠ .lt then a else b
+  max a b := if cmpZero (b - a) ≠ .lt then b else a
+  compare a b := cmpZero (a - b)
+  min_def a b := by
+    show (if cmpZero (b - a) ≠ .lt then a else b) = _
+    congr 1; exact propext le_iff_cmpZero.symm
+  max_def a b := by
+    show (if cmpZero (b - a) ≠ .lt then b else a) = _
+    congr 1; exact propext le_iff_cmpZero.symm
+  compare_eq_compareOfLessAndEq a b := by
+    unfold compareOfLessAndEq
+    split_ifs with h1 h2
+    · exact lt_iff_cmpZero.mp h1
+    · rw [h2, sub_self]; exact (cmpZero_eq_eq_iff 0).mpr rfl
+    · cases h : cmpZero (a - b)
+      · exact absurd (lt_iff_cmpZero.mpr h) h1
+      · exact absurd (sub_eq_zero.mp ((cmpZero_eq_eq_iff _).mp h)) h2
+      · rfl
 
 end OrderField
 
