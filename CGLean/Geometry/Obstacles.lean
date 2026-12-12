@@ -92,17 +92,18 @@ def Slabs.locate (t : Slabs k) (p : Point k) : Location :=
 
 /-! ## Nearest points on segments -/
 
-/-- Segments, in a tree of bounding boxes. -/
+/-- Segments, in a tree of bounding boxes. Every node stores its box, leaves
+included: computing a vertical or horizontal segment's box compares equal
+coordinates, which intervals can't decide, so it is done once, when building. -/
 inductive SegmentTree (k : Type)
-  | leaf (a b : Point k)
+  | leaf (x₀ y₀ x₁ y₁ : k) (a b : Point k)
   | node (x₀ y₀ x₁ y₁ : k) (l r : SegmentTree k)
 
 namespace SegmentTree
 
 /-- The box around `t`: its least and greatest coordinates. -/
 def box : SegmentTree k → k × k × k × k
-  | leaf a b => (min a.x b.x, min a.y b.y, max a.x b.x, max a.y b.y)
-  | node x₀ y₀ x₁ y₁ _ _ => (x₀, y₀, x₁, y₁)
+  | leaf x₀ y₀ x₁ y₁ _ _ | node x₀ y₀ x₁ y₁ _ _ => (x₀, y₀, x₁, y₁)
 
 /-- The squared distance from `p` to the box around `t`. -/
 def boxDist2 (t : SegmentTree k) (p : Point k) : k :=
@@ -115,7 +116,7 @@ def boxDist2 (t : SegmentTree k) (p : Point k) : k :=
 `none` if there are none. -/
 def build : Nat → List (Point k × Point k) → Option (SegmentTree k)
   | _, [] => none
-  | _, [(a, b)] => some (leaf a b)
+  | _, [(a, b)] => some (leaf (min a.x b.x) (min a.y b.y) (max a.x b.x) (max a.y b.y) a b)
   | 0, _ => none
   | fuel + 1, segs =>
     let xs := segs.flatMap fun (a, b) => [a.x, b.x]
@@ -135,7 +136,7 @@ def build : Nat → List (Point k × Point k) → Option (SegmentTree k)
 /-- The nearest point to `p` on any segment of `t`, with its squared distance,
 or `best` if none is nearer. -/
 def nearest (p : Point k) (best : Option (k × Point k)) : SegmentTree k → Option (k × Point k)
-  | leaf a b =>
+  | leaf _ _ _ _ a b =>
     let q := closestOnSegment a b p
     let d := Point.dist2 q p
     match best with
