@@ -43,6 +43,13 @@ name = "bench"
 srcDir = "bench"
 root = "Main"
 
+# Building and querying obstacles, exact vs filtered; see bench/Obstacles.lean.
+# Not a default target.
+[[lean_exe]]
+name = "obstacle-bench"
+srcDir = "bench"
+root = "Obstacles"
+
 # Code for the WebAssembly build; see web/README.md.
 [[lean_lib]]
 name = "CGLeanWeb"
@@ -51,3 +58,9 @@ name = "CGLeanWeb"
 [[lean_exe]]
 name = "demo-bench"
 root = "CGLeanWeb.Bench"
+
+# Tests the sweep-line union against the lazy union; see tests/SweepTest.lean.
+[[lean_exe]]
+name = "sweep-test"
+srcDir = "tests"
+root = "SweepTest"

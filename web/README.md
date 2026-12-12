@@ -3,7 +3,7 @@ CGLean in the browser
 
 An experiment in running CGLean's Lean code in a web page, compiled to
 WebAssembly. Currently a drag-and-drop test: a point dragged with the mouse,
-kept out of a triangle, with exact coordinates in CGLean's number type
+kept out of some overlapping convex polygons, with exact coordinates in CGLean's number type
 `Filtered ℚ[√2][√3]` (`CGLeanWeb/Drag.lean`).
 
 
@@ -29,8 +29,10 @@ Benchmark
 ---------
 
 The page runs the demo in filtered arithmetic (`Filtered ℚ[√2][√3]`). Each
-drag is recorded, and when it ends, replayed from where it started in both
-filtered and exact (`ℚ[√2][√3]`) arithmetic; the times appear below the canvas.
+drag is recorded, and when it ends, replayed from where it started in filtered
+arithmetic, and also in exact (`ℚ[√2][√3]`) arithmetic if the checkbox is on;
+the times appear below the canvas. The exact replay is off by default, since it
+freezes the page for a few seconds after a long drag.
 Browsers coarsen timers to 5–100 µs, so each replay is repeated until it takes
 at least 20 ms, and each arithmetic keeps its best of three rounds. The same
 comparison runs natively on a built-in drag with

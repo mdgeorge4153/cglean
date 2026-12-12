@@ -14,7 +14,7 @@ meta section
 open ProofWidgets Svg
 
 def bigTri : Arrangement ℚ := {
-  edges := [
+  edges := Std.TreeMap.ofList (α := Point ℚ) (β := List (Edge ℚ)) [
     ((0, 0), []),
     ((0,2), [⟨(0,0), true, false⟩]),
     ((2,0), [⟨(0,2), true, false⟩, ⟨(0,0), false, true⟩])
@@ -22,7 +22,7 @@ def bigTri : Arrangement ℚ := {
 }
 
 def square : Arrangement ℚ := {
-  edges := [
+  edges := Std.TreeMap.ofList (α := Point ℚ) (β := List (Edge ℚ)) [
     ((0,0), []),
     ((0,1), [⟨(0,0), true, false⟩]),
     ((1,0), [⟨(0,0), false, true⟩]),

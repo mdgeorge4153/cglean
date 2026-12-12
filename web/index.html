@@ -12,15 +12,18 @@
     .embedded body { margin: 0; overflow: hidden; }
     .embedded p    { display: none; }
     #results { margin: .5rem 0 0; font-size: 13px; white-space: pre-wrap; }
+    label    { display: block; margin: .5rem 0 0; font-size: 13px; }
   </style>
 </head>
 <body>
-  <p>Drag the dot; it stays out of the triangle. Its coordinates are exact, in
+  <p>Drag the dot; it stays out of the gray polygons. Its coordinates are exact, in
   ℚ[√2][√3]; the state, the geometry, and the drawing are all in Lean
   (<code>CGLeanWeb/Drag.lean</code>), compiled to WebAssembly.</p>
   <svg id="canvas" viewBox="0 0 400 400"></svg>
-  <pre id="results">Drag the dot; when you let go, the drag is replayed in exact and in
-filtered arithmetic, and timed.</pre>
+  <label><input type="checkbox" id="exact"> Also replay in exact arithmetic
+  (slow: the page freezes for a few seconds after a long drag)</label>
+  <pre id="results">Drag the dot; when you let go, the drag is replayed in filtered
+arithmetic, and timed.</pre>
   <script type="module" src="main.js"></script>
 </body>
 </html>
