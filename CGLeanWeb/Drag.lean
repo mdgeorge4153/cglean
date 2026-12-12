@@ -16,6 +16,7 @@ and displays the SVG that `render` returns (see `web/`).
 import CGLean.App.NumberType
 import CGLean.Classes.Floatable
 import CGLean.Geometry.Obstacles
+import CGLean.Data.FilteredOrientation
 
 namespace CGLeanWeb.Drag
 
@@ -47,7 +48,8 @@ instance : Inhabited Num := ⟨0⟩
 /-! ## The demo, for any ordered field `R` -/
 
 section
-variable {R : Type} [Field R] [LinearOrder R] [Floatable R] [ToString R]
+variable {R : Type} [Field R] [LinearOrder R] [CGLean.OrientationOps (Point R)] [Floatable R]
+  [ToString R]
 
 open CGLean (ConvexPolygon ConvexUnion Obstacles)
 

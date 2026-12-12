@@ -15,7 +15,7 @@ segments cross. Everything stays in the field, with no square roots.
 
 namespace CGLean
 
-variable {k : Type} [Field k] [LinearOrder k]
+variable {k : Type} [Field k] [LinearOrder k] [OrientationOps (Point k)]
 
 /-- The squared distance between `p` and `q`. -/
 def Point.dist2 (p q : Point k) : k :=
